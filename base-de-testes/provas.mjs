@@ -432,5 +432,112 @@ ok(!!(await medica.ver("fichas")).erro && !!(await medica.ver("atendimentos")).e
 ok(!!(await medico.rpc("_historico", { p_pessoa: rui, p_excepto: null })).erro && !!(await recepcao.rpc("_ficha_saude", { p_pessoa: paulo })).erro && !!(await recepcao.rpc("_pode_ver_saude", { p_emp: (await recepcao.rpc("eu")).d.company_id, p_pessoa: paulo })).erro, "as funções internas da saúde não se chamam de fora");
 ok(!!(await outro.rpc("ficha", { p_pessoa: paulo })).erro && !!(await outro.rpc("fila")).erro && !!(await publico.rpc("fila")).erro && !!(await publico.rpc("ficha", { p_pessoa: paulo })).erro, "outra empresa e o público não chegam à fila nem às fichas");
 
+// ============================================================================================================
+// Fatia 3 · o pagamento: a conta, a Factura-Recibo, a parte do seguro, os pacotes de sessões e o fecho do dia.
+// Parte do que ficou de cima: quatro atendimentos concluídos hoje e por pagar (Rui, Paulo, Ana e Joana).
+
+// --- a conta e a Factura-Recibo
+r = await recepcao.rpc("conta", { p_pessoa: rui });
+ok(r.d?.linhas?.length === 1 && r.d.linhas[0].servico === "Consulta de pediatria" && r.d.total === 18000 && r.d.linhas[0].isento === true && r.d.linhas[0].retorno_dias === 15 && r.d.cliente?.nome === "Consumidor Final" && r.d.seguro === null, "a conta do Rui: a consulta de pediatria, 18 000 Kz, isenta; a recepção vê o retorno pedido", r);
+ok(!!(await medica.rpc("conta", { p_pessoa: rui })).erro && !!(await enf.rpc("conta", { p_pessoa: rui })).erro && !!(await outro.rpc("conta", { p_pessoa: rui })).erro, "quem atende, a enfermagem e outra empresa não abrem contas");
+ok((await recepcao.rpc("agenda", { p_dia: HOJE })).d?.marcacoes?.find((m) => m.id === hR)?.pagamento === "por_pagar", "na agenda, a consulta aparece por pagar");
+ok(/como foi pago/.test((await recepcao.rpc("pagar", { p_pessoa: rui })).erro ?? "") && !!(await recepcao.rpc("pagar", { p_pessoa: rui, p_forma: "cheque" })).erro && !!(await medica.rpc("pagar", { p_pessoa: rui, p_forma: "numerario" })).erro, "para receber, diz-se como foi pago; quem atende não recebe");
+ok(/não está por pagar/.test((await recepcao.rpc("pagar", { p_pessoa: rui, p_forma: "numerario", p_marcacoes: [h1] })).erro ?? ""), "não se paga na conta de uma pessoa a marcação de outra");
+r = await recepcao.rpc("pagar", { p_pessoa: rui, p_forma: "multicaixa" });
+const contaRui = r.d?.conta_id;
+ok(r.d?.factura_numero?.startsWith("FR ") && r.d.pago === 18000 && r.d.total === 18000 && r.d.seguro === 0 && r.d.pagamentos.length === 1 && r.d.pagamentos[0].forma === "multicaixa" && !!r.d.public_token, "a recepção recebe: sai uma Factura-Recibo de 18 000 Kz, paga por Multicaixa", r);
+ok((await recepcao.rpc("agenda", { p_dia: HOJE })).d?.marcacoes?.find((m) => m.id === hR)?.pagamento === "pago" && (await recepcao.rpc("conta", { p_pessoa: rui })).d?.linhas?.length === 0 && /nada por pagar/.test((await recepcao.rpc("pagar", { p_pessoa: rui, p_forma: "numerario" })).erro ?? ""), "a consulta fica paga e não se cobra duas vezes");
+r = await recepcao.rpc("talao", { p_conta: contaRui });
+ok(r.d?.invoice?.document_type === "FR" && r.d.invoice.status === "issued" && r.d.invoice.total === 18000 && r.d.items.length === 1 && r.d.items[0].tax_exemption_code === "M12" && r.d.items[0].vat_rate === 0 && r.d.client.name === "Consumidor Final" && r.d.company.nif === "5000000002" && r.d.pagamentos[0].valor === 18000, "o talão leva a factura do BOSS: serviço de saúde isento, com o código de isenção", r);
+ok(!!(await medica.rpc("talao", { p_conta: contaRui })).erro && !!(await outro.rpc("talao", { p_conta: contaRui })).erro && !!(await publico.rpc("talao", { p_conta: contaRui })).erro, "o talão é da recepção e de quem gere");
+
+// --- com seguro: a pessoa paga a sua parte e o resto fica para a factura do mês
+r = await recepcao.rpc("clientes", { p_texto: "segur" });
+const cliSeg = r.d?.[0]?.id;
+ok(r.d?.length === 1 && r.d[0].nome === "Seguradora Exemplo, S.A." && (await recepcao.rpc("clientes", { p_texto: "s" })).d?.length === 0, "o guiché de clientes do BOSS procura pelo nome ou pelo NIF");
+ok(!!(await recepcao.rpc("seguradora_guardar", { p_id: null, p_cliente: cliSeg })).erro && !!(await dono.rpc("seguradora_guardar", { p_id: null, p_cliente: cliSeg, p_cobertura: 120 })).erro, "só o gerente regista seguradoras, e a cobertura vai até 100%");
+r = await dono.rpc("seguradora_guardar", { p_id: null, p_cliente: cliSeg, p_cobertura: 80 });
+const seg = r.d?.[0]?.id;
+ok(r.d?.length === 1 && r.d[0].nome === "Seguradora Exemplo, S.A." && r.d[0].cobertura === 80 && !!(await dono.rpc("seguradora_guardar", { p_id: null, p_cliente: cliSeg })).erro, "a seguradora é um cliente do BOSS, com 80% de cobertura; não entra duas vezes", r);
+ok(/não tem seguro/.test((await recepcao.rpc("pagar", { p_pessoa: paulo, p_forma: "numerario", p_cobertura: 80 })).erro ?? ""), "sem seguro registado, não se divide com a seguradora");
+r = await recepcao.rpc("pessoa_seguro", { p_pessoa: paulo, p_seguradora: seg, p_numero: "SE-00123" });
+ok(r.d?.nome === "Seguradora Exemplo, S.A." && r.d.numero === "SE-00123" && r.d.cobertura === 80 && (await recepcao.rpc("pessoa", { p_pessoa: paulo })).d?.seguro?.numero === "SE-00123" && (await medico.rpc("pessoa", { p_pessoa: paulo })).d?.seguro === null, "a recepção regista o seguro do Paulo; quem atende não o vê", r);
+r = await recepcao.rpc("conta", { p_pessoa: paulo });
+ok(r.d?.seguro?.cobertura === 80 && r.d.total === 18000, "a conta do Paulo propõe os 80% do seguro");
+r = await recepcao.rpc("pagar", { p_pessoa: paulo, p_forma: "numerario", p_cobertura: 80 });
+ok(r.d?.pago === 3600 && r.d.seguro === 14400 && r.d.total === 18000, "o Paulo paga 20% (3 600 Kz); 14 400 Kz ficam por cobrar ao seguro", r);
+r = await recepcao.rpc("talao", { p_conta: r.d?.conta_id });
+ok(r.d?.invoice?.total === 3600 && /parte do paciente \(20%\)/.test(r.d.items[0].description) && r.d.items[0].unit_price === 3600, "a Factura-Recibo dele leva só a parte do paciente", r);
+r = await dono.rpc("seguros_por_cobrar");
+ok(r.d?.length === 1 && r.d[0].valor === 14400 && r.d[0].contas === 1 && r.d[0].nome === "Seguradora Exemplo, S.A." && !!(await recepcao.rpc("seguros_por_cobrar")).erro, "o gerente vê o que há a cobrar a cada seguradora no mês", r);
+const hP2 = (await marcar(recepcao, paulo, sv.pediatria, medica, HOJE, "16:00")).d?.id;
+await recepcao.rpc("chegada", { p_marcacao: hP2 });
+r = await recepcao.rpc("pagar", { p_pessoa: paulo, p_cobertura: 100 });
+ok(r.d?.pago === 0 && r.d.seguro === 18000 && r.d.factura_numero === null && r.d.pagamentos.length === 0 && /não tem factura/.test((await recepcao.rpc("talao", { p_conta: r.d.conta_id })).erro ?? ""), "com o seguro a cobrir tudo, não sai factura à pessoa: fica tudo para a seguradora", r);
+ok(/já foi paga/.test((await recepcao.rpc("cancelar", { p_marcacao: hP2 })).erro ?? ""), "uma marcação já paga não se cancela aqui: a devolução faz-se no BOSS");
+await dono.rpc("casa_guardar", { p_funcoes: { seguros: false } });
+ok((await recepcao.rpc("conta", { p_pessoa: paulo })).d?.seguro === null && /desligados/.test((await dono.rpc("seguradora_guardar", { p_id: seg, p_cliente: null, p_cobertura: 70 })).erro ?? ""), "com os seguros desligados na casa, a conta deixa de os propor");
+await dono.rpc("casa_guardar", { p_funcoes: { seguros: null } });
+
+// --- factura com nome e NIF, paga em duas partes (estética, com IVA)
+ok(!!(await recepcao.rpc("cliente_criar", { p_pessoa: ana, p_nif: "12" })).erro && !!(await medico.rpc("cliente_criar", { p_pessoa: ana, p_nif: "005512345LA041" })).erro, "o NIF tem de ter jeito de NIF; quem atende não cria clientes");
+r = await recepcao.rpc("cliente_criar", { p_pessoa: ana, p_nif: "005512345 la041" });
+ok(r.d?.nome === "Ana Domingos" && r.d.nif === "005512345LA041", "a recepção cria no BOSS o cliente da Ana, com o NIF dela", r);
+ok((await recepcao.rpc("cliente_criar", { p_pessoa: paulo, p_nif: "005512345LA041" })).d?.nome === "Ana Domingos" && (await recepcao.rpc("clientes", { p_texto: "0055" })).d?.length === 1, "o Paulo usa o NIF da mãe: liga-se ao cliente que já existe, sem o duplicar");
+ok(/soma das partes/.test((await recepcao.rpc("pagar", { p_pessoa: ana, p_partes: [{ forma: "numerario", valor: 8000 }, { forma: "multicaixa", valor: 9000 }] })).erro ?? "") && !!(await recepcao.rpc("pagar", { p_pessoa: ana, p_partes: [{ forma: "numerario", valor: 18000 }] })).erro, "as partes têm de somar o total, e são pelo menos duas");
+r = await recepcao.rpc("pagar", { p_pessoa: ana, p_partes: [{ forma: "numerario", valor: 8000 }, { forma: "multicaixa", valor: 10000 }] });
+ok(r.d?.pago === 18000 && r.d.pagamentos.length === 2 && r.d.pagamentos[1].valor === 10000, "a Ana paga a limpeza de pele em duas partes", r);
+r = await recepcao.rpc("talao", { p_conta: r.d?.conta_id });
+ok(r.d?.client?.name === "Ana Domingos" && r.d.client.nif === "005512345LA041" && r.d.items[0].vat_rate === 14 && r.d.invoice.subtotal === 15789.47 && r.d.invoice.total_vat === 2210.53 && r.d.invoice.total === 18000, "a factura sai em nome dela, com o IVA de 14% da estética", r);
+
+// --- pacotes de sessões
+ok(!!(await recepcao.rpc("pacote_guardar", { p_id: null, p_servico: sv.laser, p_nome: "Laser pernas", p_sessoes: 3, p_preco: 50000 })).erro && !!(await dono.rpc("pacote_guardar", { p_id: null, p_servico: sv.laser, p_nome: "Laser pernas", p_sessoes: 1, p_preco: 50000 })).erro && !!(await dono.rpc("pacote_guardar", { p_id: null, p_servico: sv.laser, p_nome: "Laser pernas", p_sessoes: 3, p_preco: 0 })).erro, "só o gerente cria pacotes, com pelo menos duas sessões e um preço");
+r = await dono.rpc("pacote_guardar", { p_id: null, p_servico: sv.laser, p_nome: "Laser pernas", p_sessoes: 3, p_preco: 50000, p_validade_dias: 365 });
+const pac = r.d?.id;
+ok(r.d?.preco === 57000 && r.d.avulso === 75000 && r.d.sessoes === 3 && r.d.servico === "Depilação a laser, pernas", "pacote de 3 sessões de laser por 57 000 Kz com IVA, em vez de 75 000 Kz avulso", r);
+r = await recepcao.rpc("conta", { p_pessoa: joana });
+ok(r.d?.linhas?.length === 1 && r.d.total === 25000 && r.d.a_venda?.length === 1 && r.d.pacotes.length === 0, "a conta da Joana: a sessão de hoje, e o pacote à venda", r);
+r = await recepcao.rpc("pagar", { p_pessoa: joana, p_forma: "transferencia", p_pacotes: [pac] });
+ok(r.d?.pago === 82000 && r.d.total === 82000 && r.d.pacotes?.length === 1 && r.d.pacotes[0].faltam === 3 && r.d.pacotes[0].estado === "activo" && r.d.pacotes[0].validade === daquiA(365), "a Joana paga a sessão de hoje e compra o pacote: uma só factura, 82 000 Kz", r);
+r = await recepcao.rpc("talao", { p_conta: r.d?.conta_id });
+ok(r.d?.items?.length === 2 && r.d.items[1].description === "Laser pernas (3 sessões)" && r.d.items[1].total === 57000 && r.d.items[1].vat_rate === 14, "o pacote factura-se na venda, numa linha própria", r);
+await estetica.rpc("avaliacao_guardar", { p_pessoa: joana, p: { respostas: { gravidez: false } } });
+const hJ2 = (await marcar(recepcao, joana, sv.laser, estetica, HOJE, "17:00")).d?.id;
+await recepcao.rpc("chegada", { p_marcacao: hJ2 });
+r = await recepcao.rpc("conta", { p_pessoa: joana });
+ok(r.d?.linhas?.length === 0 && r.d.de_pacote?.length === 1 && r.d.de_pacote[0].feita === false && /nada por pagar/.test((await recepcao.rpc("pagar", { p_pessoa: joana, p_forma: "numerario" })).erro ?? ""), "a sessão seguinte sai do pacote: não há nada a cobrar à chegada", r);
+await estetica.rpc("chamar", { p_marcacao: hJ2 });
+r = await estetica.rpc("atendimento_concluir", { p_marcacao: hJ2, p: { zona: "Pernas", energia: "22 J/cm²" } });
+ok(r.d?.marcacao?.estado === "concluida" && r.d.marcacao.pagamento === "pacote", "ao concluir a sessão, ela é descontada do pacote sozinha", r);
+r = await recepcao.rpc("pessoa", { p_pessoa: joana });
+ok(r.d?.pacotes?.[0]?.usadas === 1 && r.d.pacotes[0].faltam === 2 && r.d.por_pagar === 0 && (await estetica.rpc("pessoa", { p_pessoa: joana })).d?.pacotes?.[0]?.faltam === 2, "a ficha mostra o saldo: 1 de 3 feitas, faltam 2", r);
+await dono.pub("teste_definir_plano", { p_plano: "solo" });
+ok(/plano/.test((await recepcao.rpc("pagar", { p_pessoa: joana, p_forma: "numerario", p_marcacoes: [], p_pacotes: [pac] })).erro ?? ""), "com o plano sem módulos não se vendem pacotes novos");
+await dono.pub("teste_definir_plano", { p_plano: "basic" });
+await dono.rpc("casa_guardar", { p_funcoes: { pacotes: false } });
+ok(/desligados/.test((await recepcao.rpc("pagar", { p_pessoa: joana, p_forma: "numerario", p_marcacoes: [], p_pacotes: [pac] })).erro ?? "") && (await recepcao.rpc("conta", { p_pessoa: joana })).d?.a_venda?.length === 0, "com os pacotes desligados na casa, deixam de se vender");
+await dono.rpc("casa_guardar", { p_funcoes: { pacotes: null } });
+
+// --- sem cobrança, e desligar o módulo só com tudo acabado
+const hR2 = (await marcar(recepcao, rui, sv.pediatria, medica, HOJE, "17:00")).d?.id;
+await recepcao.rpc("chegada", { p_marcacao: hR2 });
+await medica.rpc("chamar", { p_marcacao: hR2 });
+ok(/a ser atendidas/.test((await dono.pub("company_module_deactivate", { p_module: "saude" })).erro ?? ""), "com alguém a ser atendido, o módulo não se desliga");
+await medica.rpc("atendimento_concluir", { p_marcacao: hR2, p: { queixa: "Retorno: sem queixas" } });
+ok(/por pagar/.test((await dono.pub("company_module_deactivate", { p_module: "saude" })).erro ?? ""), "nem com um atendimento por pagar");
+ok(!!(await recepcao.rpc("sem_cobranca", { p_marcacao: hR2, p_motivo: " " })).erro && !!(await medica.rpc("sem_cobranca", { p_marcacao: hR2, p_motivo: "Retorno gratuito" })).erro, "dispensar a cobrança leva motivo, e é da recepção ou de quem gere");
+r = await recepcao.rpc("sem_cobranca", { p_marcacao: hR2, p_motivo: "Retorno gratuito" });
+ok(r.d?.pagamento === "sem_cobranca" && (await recepcao.rpc("conta", { p_pessoa: rui })).d?.linhas?.length === 0 && !!(await recepcao.rpc("sem_cobranca", { p_marcacao: hR2, p_motivo: "Outra vez" })).erro, "o retorno gratuito do Rui fica sem cobrança", r);
+
+// --- o fecho do dia
+r = await dono.rpc("fecho_do_dia");
+ok(r.d?.recebido === 121600 && r.d.facturas === 4 && r.d.por_forma.multicaixa === 28000 && r.d.por_forma.numerario === 11600 && r.d.por_forma.transferencia === 82000 && r.d.seguro === 32400, "fecho do dia: 121 600 Kz recebidos em 4 facturas, por forma de pagamento, e 32 400 Kz por cobrar ao seguro", r);
+ok(r.d?.atendidas === 6 && r.d.faltas === 1 && r.d.pacotes_vendidos === 1 && r.d.sessoes_de_pacote === 1 && r.d.sem_cobranca === 1 && r.d.por_pagar.quantas === 0 && r.d.sessoes_por_fazer === 2 && typeof r.d.espera_media_min === "number", "e os números do dia: 6 atendidas, 1 falta, 1 pacote vendido, 1 sessão de pacote, 1 sem cobrança e 2 sessões pagas por fazer", r);
+ok(r.d?.por_profissional?.length === 2 && r.d.por_profissional.find((p) => p.nome === "Dra. Paula Neto")?.atendidas === 3 && r.d.por_profissional.find((p) => p.nome === "Carla Jorge")?.valor === 43000, "por profissional: a Dra. Paula atendeu 3; os serviços da Carla valeram 43 000 Kz", r);
+ok(!!(await recepcao.rpc("fecho_do_dia")).erro && !!(await medica.rpc("fecho_do_dia")).erro, "o fecho do dia é de quem gere");
+r = await recepcao.rpc("contas_do_dia");
+ok(r.d?.length === 5 && r.d.every((c) => c.pessoa?.nome) && r.d.filter((c) => c.factura_numero).length === 4 && !!(await medica.rpc("contas_do_dia")).erro, "a recepção vê as cinco contas do dia, para voltar a imprimir um talão", r);
+ok(!!(await recepcao.ver("contas")).erro && !!(await dono.ver("conta_pagamentos")).erro && !!(await recepcao.ver("pacotes_pessoa")).erro && !!(await recepcao.rpc("_seguro", { p_pessoa: paulo })).erro && !!(await recepcao.rpc("_cliente_de", { p_emp: (await recepcao.rpc("eu")).d.company_id, p_pessoa: ana })).erro, "as tabelas das contas e as funções internas continuam fechadas");
+
 console.log(`\n${passou} passaram, ${falhou} falharam`);
 process.exit(falhou ? 1 : 0);
