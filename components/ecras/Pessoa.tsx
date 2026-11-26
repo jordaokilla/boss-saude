@@ -7,6 +7,7 @@ import { api, mensagem } from "@/lib/api";
 import { useAoVivo, useDados } from "@/lib/aoVivo";
 import { diaCurto, diaLongo, DOCUMENTO, hora, idade } from "@/lib/formato";
 import type { Cliente, DocumentoResumo, Eu, Marcacao, PacotePessoa, PessoaResumo, Seguro } from "@/lib/tipos";
+import { useConsentimento } from "@/components/atendimento/BossAI";
 import { Carregar, Erro, ErroDeCarga, Moldura } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
 import { EtiquetaEstado, EtiquetaPagamento } from "@/components/Etiquetas";
@@ -187,6 +188,31 @@ function FacturaComNif({ pessoa, cliente, onGuardado }: { pessoa: string; client
   );
 }
 
+/** A autorização da pessoa para o BOSS AI ler a sua ficha (o resumo antes do atendimento e as notas ditadas). */
+function AutorizacaoIA({ pessoa }: { pessoa: string }) {
+  const c = useConsentimento(pessoa, true);
+  if (!c.dados || !c.ligada) return c.erro ? <Erro>{c.erro}</Erro> : null;
+  const sim = c.dados.ia;
+  return (
+    <Seccao
+      titulo="BOSS AI"
+      accao={
+        <button type="button" className="btn btn-ghost btn-sm min-h-11" disabled={c.ocupado} onClick={() => void c.mudar(!sim)}>
+          {c.ocupado ? "Um momento…" : sim ? "Retirar" : "Registar que autoriza"}
+        </button>
+      }
+    >
+      <p className="py-1 text-[15px] font-medium">
+        {sim ? `Autorizou${c.dados.ia_em ? ` a ${diaCurto(c.dados.ia_em.slice(0, 10))}` : ""}.` : "Ainda não autorizou."}
+      </p>
+      <p className="hint">
+        Com a autorização, quem a atende pode pedir ao BOSS AI um resumo das visitas anteriores e ditar as notas. Sem ela, nada da ficha segue para o BOSS AI.
+      </p>
+      <Erro>{c.erro}</Erro>
+    </Seccao>
+  );
+}
+
 function Voltar({ para }: { para: string }) {
   return (
     <Link href="/pessoas" className="btn btn-ghost shrink-0 px-3.5" aria-label={`Voltar a ${para}`}>
@@ -347,6 +373,8 @@ export function Pessoa({ eu, id }: { eu: Eu; id: string }) {
               </div>
             )}
           </Seccao>
+
+          {funcoes?.ia && <AutorizacaoIA pessoa={pessoa.id} />}
 
           {guiche && marcacoesEPacotes}
         </div>

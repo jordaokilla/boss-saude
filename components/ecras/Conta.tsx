@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { ArrowLeft, CalendarPlus, ShieldCheck } from "lucide-react";
-import { api, mensagem } from "@/lib/api";
+import { api, enviarParaAgt, mensagem } from "@/lib/api";
 import { useDados } from "@/lib/aoVivo";
 import { ESTADO, diaCurto, hoje, kz } from "@/lib/formato";
 import { centimos, escreverCobertura, lerCobertura, parteDaPessoa, parteNova, repartir, type Parte } from "@/lib/partes";
@@ -54,6 +54,42 @@ function ContaDaPessoa({ eu, pessoa }: { eu: Eu; pessoa: string }) {
   // Receber duas vezes seria grave: o trinco fecha logo ao primeiro toque, antes de o ecrã se redesenhar.
   const trinco = useRef(false);
 
+  // --- o que se paga
+  const linhas = conta?.linhas ?? [];
+  const escolhidas = linhas.filter((l) => !fora.includes(l.marcacao_id));
+  const bloqueioPacotes = eu.modulo === "suspenso" ? "O plano da empresa já não inclui o BOSS Saúde: não se vendem pacotes novos. Pode receber o que já foi atendido." : null;
+  const aVenda = conta?.a_venda ?? [];
+  const totalJuntos = bloqueioPacotes ? 0 : aVenda.reduce((t, p) => t + (juntos[p.id] ?? 0), 0);
+  const semNada = linhas.length === 0 && (aVenda.length === 0 || bloqueioPacotes !== null);
+  const nada = escolhidas.length === 0 && totalJuntos === 0;
+
+  // --- quem paga (o seguro só cobre os serviços, nunca os pacotes)
+  const seguro = linhas.length > 0 ? (conta?.seguro ?? null) : null;
+  const comSeguro = seguro !== null && (quem === null ? seguro.cobertura > 0 : quem === "seguro");
+  const coberturaEscrita = coberturaTexto ?? (seguro ? escreverCobertura(seguro.cobertura) : "");
+  const cobertura = comSeguro ? lerCobertura(coberturaEscrita) : 0;
+  const cob = cobertura ?? 0;
+
+  // --- as contas, em cêntimos. O ecrã faz a conta logo, para não haver espera; o que vale é o total da base
+  // (`conta_calcular`, a mesma conta de `pagar`, ao cêntimo), que chega a seguir e fica no lugar dela.
+  const servicos = escolhidas.reduce((t, l) => t + centimos(l.preco), 0);
+  const pacotes = bloqueioPacotes ? 0 : aVenda.reduce((t, p) => t + (juntos[p.id] ?? 0) * centimos(p.preco), 0);
+  const idsPacotes = bloqueioPacotes ? [] : aVenda.flatMap((p) => Array<string>(juntos[p.id] ?? 0).fill(p.id));
+  const coberturaPedida = comSeguro && escolhidas.length > 0 && cob > 0 ? cob : null;
+  const pedido = nada || cobertura === null || !conta || feito ? "" : JSON.stringify([escolhidas.map((l) => l.marcacao_id), idsPacotes, coberturaPedida]);
+  const { dados: calculo, erro: erroDoCalculo } = useDados(
+    async () => (pedido ? { pedido, ...(await api.contaCalcular(pessoa, { marcacoes: escolhidas.map((l) => l.marcacao_id), pacotes: idsPacotes, cobertura: coberturaPedida })) } : null),
+    pedido,
+  );
+  const daBase = calculo && calculo.pedido === pedido ? calculo : null;
+  // Sem resposta da base (falha de rede), vale a conta do ecrã: `pagar` volta a conferir tudo.
+  const aConferir = pedido !== "" && daBase === null && !erroDoCalculo;
+  const daPessoaAqui = escolhidas.reduce((t, l) => t + parteDaPessoa(centimos(l.preco), cob), 0);
+  const aPagar = daBase ? centimos(daBase.pago) : daPessoaAqui + pacotes;
+  const doSeguro = daBase ? centimos(daBase.seguro) : servicos - daPessoaAqui;
+  const semValor = !nada && aPagar === 0;
+
+
   if (!conta) {
     if (!erroDeCarga) return <Carregar />;
     return (
@@ -88,34 +124,11 @@ function ContaDaPessoa({ eu, pessoa }: { eu: Eu; pessoa: string }) {
     );
   }
 
-  // --- o que se paga
-  const escolhidas = conta.linhas.filter((l) => !fora.includes(l.marcacao_id));
-  const bloqueioPacotes = eu.modulo === "suspenso" ? "O plano da empresa já não inclui o BOSS Saúde: não se vendem pacotes novos. Pode receber o que já foi atendido." : null;
-  const aVenda = conta.a_venda;
-  const totalJuntos = bloqueioPacotes ? 0 : aVenda.reduce((t, p) => t + (juntos[p.id] ?? 0), 0);
-  const semNada = conta.linhas.length === 0 && (aVenda.length === 0 || bloqueioPacotes !== null);
-  const nada = escolhidas.length === 0 && totalJuntos === 0;
-
-  // --- quem paga (o seguro só cobre os serviços, nunca os pacotes)
-  const seguro = conta.linhas.length > 0 ? conta.seguro : null;
-  const comSeguro = seguro !== null && (quem === null ? seguro.cobertura > 0 : quem === "seguro");
-  const coberturaEscrita = coberturaTexto ?? (seguro ? escreverCobertura(seguro.cobertura) : "");
-  const cobertura = comSeguro ? lerCobertura(coberturaEscrita) : 0;
-  const cob = cobertura ?? 0;
-
-  // --- as contas, em cêntimos (as mesmas da base; o que vale é o que ela devolve)
-  const servicos = escolhidas.reduce((t, l) => t + centimos(l.preco), 0);
-  const daPessoa = escolhidas.reduce((t, l) => t + parteDaPessoa(centimos(l.preco), cob), 0);
-  const doSeguro = servicos - daPessoa;
-  const pacotes = bloqueioPacotes ? 0 : aVenda.reduce((t, p) => t + (juntos[p.id] ?? 0) * centimos(p.preco), 0);
-  const aPagar = daPessoa + pacotes;
-  const semValor = !nada && aPagar === 0;
-
   // --- cliente e forma de pagamento
   const cliente = outroCliente ?? conta.cliente;
   const contas = repartir(aPagar, partes);
   const pagamentoPronto = semValor || (dividir ? contas.problema === null && partes.every((p) => p.forma) : forma !== null);
-  const pronto = !nada && cobertura !== null && pagamentoPronto && (semValor || cliente !== null);
+  const pronto = !nada && cobertura !== null && !aConferir && pagamentoPronto && (semValor || cliente !== null);
   const falta =
     nada ? "Escolha pelo menos um serviço ou um pacote."
     : cobertura === null ? "Diga quanto cobre o seguro, de 0 a 100%."
@@ -135,10 +148,12 @@ function ContaDaPessoa({ eu, pessoa }: { eu: Eu; pessoa: string }) {
         forma: semValor || dividir ? null : forma,
         partes: !semValor && dividir ? partes.map((p, i) => ({ forma: p.forma!, valor: contas.valores[i]! / 100 })) : null,
         marcacoes: escolhidas.map((l) => l.marcacao_id),
-        pacotes: totalJuntos > 0 ? aVenda.flatMap((p) => Array<string>(juntos[p.id] ?? 0).fill(p.id)) : null,
+        pacotes: idsPacotes.length > 0 ? idsPacotes : null,
         cliente: outroCliente?.id ?? null,
-        cobertura: comSeguro && escolhidas.length > 0 && cob > 0 ? cob : null,
+        cobertura: coberturaPedida,
       });
+      // A Factura-Recibo segue para a AGT em segundo plano; receber não espera por ela.
+      enviarParaAgt(recibo.invoice_id);
       setFeito({
         recibo,
         comprados: recibo.pacotes.filter((p) => !antes.has(p.id)),
@@ -369,6 +384,7 @@ function ContaDaPessoa({ eu, pessoa }: { eu: Eu; pessoa: string }) {
               <button type="button" className="btn btn-primary min-h-14 w-full text-base" disabled={ocupado || !pronto} onClick={receber}>
                 {ocupado ? "A receber…"
                   : nada ? "Receber"
+                  : aConferir ? "A conferir o total…"
                   : semValor ? (doSeguro > 0 ? "Registar (fica tudo para o seguro)" : "Registar sem valor a receber")
                   : `Receber ${kz(aPagar / 100)}`}
               </button>

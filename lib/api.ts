@@ -1,10 +1,11 @@
 "use client";
+import { BASE_DE_TESTES } from "./config";
 import { supabase, supabasePublico } from "./supabase";
 import type {
-  Acesso, Agenda, AvaliacaoDados, Avaliacao, AvisoReceita, AvisosAvaliacao, Atendimento, Cliente, Conta, ContaDoDia, ContextoAtendimento,
+  Acesso, Agenda, AvaliacaoDados, Avaliacao, AvisoReceita, AvisosAvaliacao, Atendimento, Cliente, Consentimento, Conta, ContaCalculada, ContaDoDia, ContextoAtendimento,
   Documento, DocumentoImpressao, DocumentoPublico, DocumentoResumo, Eu, FechoDoDia, Ficha, Fila, Forma, Funcao, HorasLivres, Marcacao,
-  Medicamento, MembroEquipa, NotasDados, Pacote, Pagamento, Papel, Pessoa, PessoaDados, PessoaResumo, ProdutoBoss, Profissional,
-  Recibo, Sala, Seguradora, Seguro, SeguroPorCobrar, Servico, TipoCasa, TipoDocumento, Triagem, TriagemDados, VezPublica,
+  Medicamento, MembroEquipa, NotasDados, NotasIA, Pacote, Pagamento, Papel, Pessoa, PessoaDados, PessoaResumo, PorReceber, ProdutoBoss, Profissional,
+  Recibo, ResumoIA, Sala, Seguradora, Seguro, SeguroPorCobrar, Servico, TipoCasa, TipoDocumento, Triagem, TriagemDados, VezPublica,
 } from "./tipos";
 
 /** Mensagem para a pessoa: a da base (já em português) ou uma genérica quando a falha é de rede. */
@@ -76,7 +77,9 @@ export const api = {
 
   // --- agenda
   agenda: (dia?: string, profissional?: string | null) => rpc<Agenda>("agenda", { p_dia: dia ?? null, p_profissional: profissional ?? null }),
-  horasLivres: (servico: string, dia: string, profissional?: string | null) => rpc<HorasLivres[]>("horas_livres", { p_servico: servico, p_dia: dia, p_profissional: profissional ?? null }),
+  /** `ignorar`: a marcação que se está a mudar de hora (as horas dela contam como livres). */
+  horasLivres: (servico: string, dia: string, profissional?: string | null, ignorar?: string | null) =>
+    rpc<HorasLivres[]>("horas_livres", { p_servico: servico, p_dia: dia, p_profissional: profissional ?? null, p_ignorar: ignorar ?? null }),
   marcar: (d: { pessoa: string; servico: string; profissional: string; dia: string; inicio: string; nota?: string | null }) =>
     rpc<Marcacao>("marcar", { p_pessoa: d.pessoa, p_servico: d.servico, p_profissional: d.profissional, p_dia: d.dia, p_inicio: d.inicio, p_nota: d.nota ?? null }),
   remarcar: (marcacao: string, dia: string, inicio: string, profissional?: string | null) => rpc<Marcacao>("remarcar", { p_marcacao: marcacao, p_dia: dia, p_inicio: inicio, p_profissional: profissional ?? null }),
@@ -89,10 +92,15 @@ export const api = {
   // --- fila e triagem
   fila: () => rpc<Fila>("fila"),
   triagemAbrir: (marcacao: string) => rpc<{ marcacao: Marcacao; alertas: import("./tipos").Alertas; triagem: Triagem | null; sinais: Triagem[] }>("triagem_abrir", { p_marcacao: marcacao }),
+  /** Guarda a triagem inteira (o que não for enviado fica vazio) e põe a pessoa na fila. */
   triagemGuardar: (marcacao: string, d: TriagemDados) => rpc<{ marcacao: Marcacao; triagem: Triagem }>("triagem_guardar", { p_marcacao: marcacao, p: d }),
+  /** A triagem foi aberta por engano: a pessoa volta a aguardar a triagem. */
+  triagemLargar: (marcacao: string) => rpc<Marcacao>("triagem_largar", { p_marcacao: marcacao }),
 
   // --- atendimento (consulta ou sessão)
   chamar: (marcacao: string) => rpc<ContextoAtendimento>("chamar", { p_marcacao: marcacao }),
+  /** Chamou por engano: enquanto não escreveu notas nem emitiu documentos, a pessoa volta à fila. */
+  devolverAFila: (marcacao: string) => rpc<Marcacao>("devolver_a_fila", { p_marcacao: marcacao }),
   atendimento: (marcacao: string) => rpc<ContextoAtendimento>("atendimento", { p_marcacao: marcacao }),
   /** Só as chaves enviadas mudam. */
   atendimentoGuardar: (marcacao: string, d: NotasDados) => rpc<Atendimento>("atendimento_guardar", { p_marcacao: marcacao, p: d }),
@@ -107,6 +115,10 @@ export const api = {
   /** Acesso de urgência a uma pessoa que não é de quem chama: exige o motivo, vale uma hora e fica registado. */
   fichaUrgente: (pessoa: string, motivo: string) => rpc<Ficha>("ficha_urgente", { p_pessoa: pessoa, p_motivo: motivo }),
   acessos: (pessoa?: string | null, urgentes = false) => rpc<Acesso[]>("acessos", { p_pessoa: pessoa ?? null, p_urgentes: urgentes }),
+
+  // --- BOSS AI: a autorização da pessoa
+  consentimento: (pessoa: string) => rpc<Consentimento>("consentimento", { p_pessoa: pessoa }),
+  consentimentoIA: (pessoa: string, autoriza: boolean) => rpc<Consentimento>("consentimento_ia", { p_pessoa: pessoa, p_autoriza: autoriza }),
 
   // --- avaliação (estética)
   avaliacaoGuardar: (pessoa: string, d: AvaliacaoDados, marcacao?: string | null) =>
@@ -138,9 +150,60 @@ export const api = {
   pagar: (pessoa: string, d: { forma?: Forma | null; marcacoes?: string[] | null; pacotes?: string[] | null; cliente?: string | null; partes?: Pagamento[] | null; cobertura?: number | null }) =>
     rpc<Recibo>("pagar", { p_pessoa: pessoa, p_forma: d.forma ?? null, p_marcacoes: d.marcacoes ?? null, p_pacotes: d.pacotes ?? null, p_cliente: d.cliente ?? null, p_partes: d.partes ?? null, p_cobertura: d.cobertura ?? null }),
   semCobranca: (marcacao: string, motivo: string) => rpc<Marcacao>("sem_cobranca", { p_marcacao: marcacao, p_motivo: motivo }),
+  /** Só quem gere: volta a cobrar o que tinha ficado sem cobrança. */
+  semCobrancaDesfazer: (marcacao: string) => rpc<Marcacao>("sem_cobranca_desfazer", { p_marcacao: marcacao }),
+  /** O que `pagar` vai cobrar com estas escolhas (a mesma conta da base, ao cêntimo), sem gravar nada. */
+  contaCalcular: (pessoa: string, d: { marcacoes?: string[] | null; pacotes?: string[] | null; cobertura?: number | null }) =>
+    rpc<ContaCalculada>("conta_calcular", { p_pessoa: pessoa, p_marcacoes: d.marcacoes ?? null, p_pacotes: d.pacotes ?? null, p_cobertura: d.cobertura ?? null }),
+  /** Tudo o que está por receber, de qualquer dia, por pessoa. */
+  porReceber: () => rpc<PorReceber[]>("por_receber"),
   contasDoDia: (dia?: string) => rpc<ContaDoDia[]>("contas_do_dia", { p_dia: dia ?? null }),
   fechoDoDia: (dia?: string) => rpc<FechoDoDia>("fecho_do_dia", { p_dia: dia ?? null }),
   segurosPorCobrar: () => rpc<SeguroPorCobrar[]>("seguros_por_cobrar"),
+};
+
+/**
+ * Envio da Factura-Recibo à AGT em segundo plano, como na Venda rápida do BOSS e no restaurante: receber não
+ * espera por ele. Se não chegar, a tarefa de reenvio do BOSS volta a tentar e o estado vê-se em Facturas.
+ */
+export function enviarParaAgt(invoiceId: string | null | undefined): void {
+  if (!invoiceId || BASE_DE_TESTES) return;
+  supabase().functions.invoke("agt-submit-document", { body: { invoiceId } }).catch((e) => console.error("Envio à AGT", e));
+}
+
+async function pedirIA<T>(corpo: Record<string, unknown> | FormData): Promise<T> {
+  const { data, error } = await supabase().functions.invoke("saude-ia", { body: corpo });
+  if (error) {
+    // A função responde com { error } em português; o cliente embrulha-o num erro genérico.
+    let texto = "";
+    try {
+      const resposta = (error as { context?: Response }).context;
+      texto = resposta ? String((await resposta.clone().json())?.error ?? "") : "";
+    } catch {
+      texto = "";
+    }
+    throw new Error(texto || (BASE_DE_TESTES ? "O BOSS AI não está ligado na base de testes." : "O BOSS AI está indisponível de momento."));
+  }
+  return data as T;
+}
+
+/**
+ * BOSS AI (função de servidor `saude-ia`). Nada do que devolve se grava: o ecrã mostra «para confirmar» e só
+ * entra na ficha o que quem atende aceitar. A base recusa sem a autorização da pessoa (`api.consentimento`).
+ */
+export const ia = {
+  /** Resumo do que mudou desde a última visita, para quem vai atender agora. */
+  resumo: (marcacao: string) => pedirIA<ResumoIA>({ action: "resumo", marcacao }),
+  /** Arruma um texto ditado nos campos das notas. */
+  notasDeTexto: (marcacao: string, texto: string) => pedirIA<NotasIA>({ action: "notas", marcacao, texto }),
+  /** O mesmo, a partir de uma gravação de voz. */
+  notasDeAudio: (marcacao: string, audio: Blob) => {
+    const form = new FormData();
+    form.append("action", "notas");
+    form.append("marcacao", marcacao);
+    form.append("audio", audio, "ditado");
+    return pedirIA<NotasIA>(form);
+  },
 };
 
 /** As duas páginas sem login: «a sua vez» e a confirmação de um documento pelo QR. */

@@ -244,9 +244,42 @@ function Perigo({ eu }: { eu: Eu }) {
   );
 }
 
+/** Só na conta de demonstração: põe a casa como estava no princípio do dia, para quem quer experimentar de novo. */
+function Demonstracao() {
+  const { recarregar } = useSessao();
+  const { ocupado, erro, correr } = useAccao();
+  const [feito, setFeito] = useState(false);
+  return (
+    <section className="card space-y-3 border-accent p-4" aria-labelledby="g-demo">
+      <h2 id="g-demo" className={TITULO}>Conta de demonstração</h2>
+      <p className="text-[15px] text-muted">
+        Esta casa é só para experimentar. Volta sozinha ao exemplo quando fica algum tempo sem ninguém a usar. Se quiser começar já de novo, reponha-a: voltam as marcações, a fila e as contas do exemplo.
+      </p>
+      <Erro>{erro}</Erro>
+      <Feito>{feito && "A demonstração foi reposta. A agenda e a fila voltaram ao exemplo do dia."}</Feito>
+      <button
+        type="button"
+        className="btn btn-ghost w-full sm:w-auto"
+        disabled={ocupado}
+        onClick={async () => {
+          setFeito(false);
+          const ok = await correr(async () => {
+            await api.demoRepor();
+            await recarregar();
+          });
+          if (ok) setFeito(true);
+        }}
+      >
+        {ocupado ? "A repor…" : "Repor a demonstração"}
+      </button>
+    </section>
+  );
+}
+
 export function Casa({ eu, casa }: { eu: Eu; casa: DadosDaCasa }) {
   return (
     <div className="space-y-4">
+      {eu.demonstracao && <Demonstracao />}
       <Nome casa={casa} />
       <Tipo casa={casa} />
       <Funcoes casa={casa} />

@@ -4,37 +4,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import { api } from "@/lib/api";
 import { useAoVivo, useDados } from "@/lib/aoVivo";
-import { FORMA, diaLongo, hoje, kz } from "@/lib/formato";
+import { FORMA, diaCurto, diaLongo, hoje, kz } from "@/lib/formato";
 import { centimos } from "@/lib/partes";
-import type { ContaDoDia, Eu, Marcacao, Pagamento, PessoaResumo } from "@/lib/tipos";
+import type { ContaDoDia, Eu, Pagamento, PorReceber } from "@/lib/tipos";
 import { Carregar, ErroDeCarga, Moldura } from "@/components/Moldura";
-import { EtiquetaEstado } from "@/components/Etiquetas";
 import { BotaoTalao } from "@/components/BotaoTalao";
 import { Fecho } from "@/components/conta/Fecho";
 
 type Separador = "receber" | "recebido" | "fecho";
-
-interface PorReceber {
-  pessoa: PessoaResumo;
-  marcacoes: Marcacao[];
-  /** Já foi atendida em pelo menos um serviço: é quem está pronto para pagar. */
-  atendida: boolean;
-}
-
-/** O que há por pagar hoje, por pessoa: primeiro quem já foi atendido, depois por hora. */
-function porPessoa(marcacoes: Marcacao[]): PorReceber[] {
-  const grupos = new Map<string, PorReceber>();
-  for (const m of marcacoes) {
-    if (m.pagamento !== "por_pagar") continue;
-    const g = grupos.get(m.pessoa.id) ?? { pessoa: m.pessoa, marcacoes: [], atendida: false };
-    g.marcacoes.push(m);
-    if (m.estado === "concluida") g.atendida = true;
-    grupos.set(m.pessoa.id, g);
-  }
-  const lista = [...grupos.values()];
-  for (const g of lista) g.marcacoes.sort((a, b) => a.inicio.localeCompare(b.inicio));
-  return lista.sort((a, b) => Number(b.atendida) - Number(a.atendida) || a.marcacoes[0].inicio.localeCompare(b.marcacoes[0].inicio));
-}
 
 /** «Multicaixa», ou «Numerário 8 000 Kz + Multicaixa 10 000 Kz» quando foi pago em partes. */
 function formasDe(pagamentos: Pagamento[]): string {
@@ -43,7 +20,8 @@ function formasDe(pagamentos: Pagamento[]): string {
   return pagamentos.map((g) => `${FORMA[g.forma]} ${kz(g.valor)}`).join(" + ");
 }
 
-function PorReceberLista({ grupos }: { grupos: PorReceber[] }) {
+/** O que há por receber, de qualquer dia, por pessoa: primeiro quem já foi atendido, depois o mais antigo. */
+function PorReceberLista({ grupos, dia }: { grupos: PorReceber[]; dia: string }) {
   if (grupos.length === 0) {
     return (
       <div className="card p-5">
@@ -52,24 +30,32 @@ function PorReceberLista({ grupos }: { grupos: PorReceber[] }) {
       </div>
     );
   }
+  const total = grupos.reduce((t, g) => t + centimos(g.valor), 0) / 100;
+  const ordenados = [...grupos].sort((a, b) => Number(b.atendida) - Number(a.atendida) || a.desde.localeCompare(b.desde));
   return (
     <>
-      <p className="text-sm text-muted">{grupos.length === 1 ? "1 pessoa com serviços por pagar hoje." : `${grupos.length} pessoas com serviços por pagar hoje.`}</p>
+      <p className="text-sm text-muted">
+        {grupos.length === 1 ? "1 pessoa com serviços por pagar" : `${grupos.length} pessoas com serviços por pagar`} · {kz(total)} ao todo
+      </p>
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {grupos.map((g) => (
+        {ordenados.map((g) => (
           <li key={g.pessoa.id} className="card flex flex-col gap-3 p-4">
-            <div className="min-w-0">
-              <p className="text-[15px] font-bold break-words">{g.pessoa.nome}</p>
-              <p className="text-xs text-muted">Processo n.º {g.pessoa.processo}</p>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[15px] font-bold break-words">{g.pessoa.nome}</p>
+                <p className="text-xs text-muted">Processo n.º {g.pessoa.processo}</p>
+              </div>
+              <p className="shrink-0 font-display text-lg font-bold whitespace-nowrap">{kz(g.valor)}</p>
             </div>
-            <ul className="space-y-2">
-              {g.marcacoes.map((m) => (
-                <li key={m.id} className="flex items-start justify-between gap-2">
-                  <span className="min-w-0 text-sm break-words"><span className="text-muted">{m.inicio} ·</span> {m.servico.nome}</span>
-                  <EtiquetaEstado estado={m.estado} />
-                </li>
+            <ul className="space-y-1">
+              {g.servicos.map((nome, i) => (
+                <li key={i} className="text-sm break-words">{nome}</li>
               ))}
             </ul>
+            <p className="flex flex-wrap items-center gap-1.5">
+              <span className={`pill ${g.atendida ? "bg-success-soft text-success" : ""}`}>{g.atendida ? "Já foi atendida" : "Ainda por atender"}</span>
+              {g.desde < dia && <span className="pill bg-accent-soft text-accent-text">Desde {diaCurto(g.desde)}</span>}
+            </p>
             <Link href={`/conta?p=${g.pessoa.id}`} className={`btn mt-auto w-full ${g.atendida ? "btn-primary" : "btn-ghost"}`}>Abrir a conta</Link>
           </li>
         ))}
@@ -120,25 +106,25 @@ function RecebidoLista({ contas, largura }: { contas: ContaDoDia[]; largura: 58 
   );
 }
 
-/** A caixa da recepção: o que há por receber hoje, o que já se recebeu e, para quem gere, o fecho do dia. */
+/** A caixa da recepção: o que há por receber (de qualquer dia), o que já se recebeu hoje e, para quem gere, o fecho do dia. */
 export function Caixa({ eu }: { eu: Eu }) {
   const gerente = eu.papel === "gerente";
   const router = useRouter();
   const pedido = useSearchParams().get("t");
   const t: Separador = pedido === "recebido" ? "recebido" : pedido === "fecho" && gerente ? "fecho" : "receber";
 
-  const { dados: agenda, erro: erroAgenda, recarregar: recarregarAgenda } = useDados(() => api.agenda(hoje()));
+  const dia = hoje();
+  const { dados: grupos, erro: erroReceber, recarregar: recarregarReceber } = useDados(() => api.porReceber());
   const { dados: contas, erro: erroContas, recarregar: recarregarContas } = useDados(() => api.contasDoDia());
   /** Muda a cada aviso da casa: o fecho do dia volta a carregar com ele. */
   const [pulso, setPulso] = useState(0);
   const actualizar = useCallback(() => {
-    void recarregarAgenda();
+    void recarregarReceber();
     void recarregarContas();
     setPulso((p) => p + 1);
-  }, [recarregarAgenda, recarregarContas]);
+  }, [recarregarReceber, recarregarContas]);
   useAoVivo(eu.company_id, actualizar);
 
-  const grupos = agenda ? porPessoa(agenda.marcacoes) : null;
   const separadores: { id: Separador; nome: string }[] = [
     { id: "receber", nome: grupos && grupos.length > 0 ? `Por receber (${grupos.length})` : "Por receber" },
     { id: "recebido", nome: "Recebido hoje" },
@@ -149,7 +135,7 @@ export function Caixa({ eu }: { eu: Eu }) {
     <div className="space-y-4">
       <div>
         <h1 className="h-title">Caixa</h1>
-        {agenda && <p className="text-sm text-muted">{diaLongo(agenda.dia)}</p>}
+        <p className="text-sm text-muted">{diaLongo(dia)}</p>
       </div>
       <div className="flex gap-1.5 overflow-x-auto" role="tablist" aria-label="Áreas da caixa">
         {separadores.map((s) => (
@@ -161,8 +147,8 @@ export function Caixa({ eu }: { eu: Eu }) {
 
       <div className="space-y-4" role="tabpanel" id="cx-painel" aria-labelledby={`cx-${t}`}>
         {t === "receber" && (
-          grupos ? <PorReceberLista grupos={grupos} />
-          : erroAgenda ? <ErroDeCarga erro={erroAgenda} onTentar={() => void recarregarAgenda()} />
+          grupos ? <PorReceberLista grupos={grupos} dia={dia} />
+          : erroReceber ? <ErroDeCarga erro={erroReceber} onTentar={() => void recarregarReceber()} />
           : <Carregar />
         )}
         {t === "recebido" && (

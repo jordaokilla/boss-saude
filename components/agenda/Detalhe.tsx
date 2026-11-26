@@ -59,7 +59,7 @@ function MudarHora({ m, ocupado, onVoltar, onMudar }: { m: Marcacao; ocupado: bo
           <option value="qualquer">Qualquer profissional que faça este serviço</option>
         </select>
       </div>
-      <EscolherHora servico={m.servico.id} dia={dia} profissional={quem === "mesmo" ? m.profissional.user_id : null} escolhida={escolhida} desligado={ocupado} onEscolher={setEscolhida} />
+      <EscolherHora servico={m.servico.id} dia={dia} profissional={quem === "mesmo" ? m.profissional.user_id : null} ignorar={m.id} escolhida={escolhida} desligado={ocupado} onEscolher={setEscolhida} />
       <p className="hint">Depois de mudar, a marcação volta a ficar por confirmar.</p>
       <div className="grid grid-cols-[auto_1fr] gap-2">
         <button type="button" className="btn btn-ghost" disabled={ocupado} onClick={onVoltar}>Voltar</button>
@@ -262,6 +262,11 @@ export function Detalhe({ eu, m, agora, recarregar, onMudou, onFechar, onMarcarR
       <div className="flex flex-col gap-2">
         {podeChegar && <button type="button" className="btn btn-primary" disabled={ocupado} onClick={() => correr(() => api.chegada(m.id))}>{ocupado ? "Um momento…" : "Registar a chegada"}</button>}
         {guiche && m.pagamento === "por_pagar" && <Link href={`/conta?p=${m.pessoa.id}`} className="btn btn-strong">Abrir a conta</Link>}
+        {eu.papel === "gerente" && m.pagamento === "sem_cobranca" && (
+          <button type="button" className="btn btn-ghost" disabled={ocupado} onClick={() => correr(() => api.semCobrancaDesfazer(m.id), () => "Esta marcação voltou a ficar por pagar.")}>
+            Voltar a cobrar
+          </button>
+        )}
         {podeConfirmar && <button type="button" className={`btn ${podeChegar ? "btn-ghost" : "btn-primary"}`} disabled={ocupado} onClick={() => correr(() => api.confirmar(m.id))}>Confirmar</button>}
         {guiche && m.estado === "concluida" && m.retorno_dias !== null && !suspenso && (
           <button type="button" className="btn btn-ghost" disabled={ocupado} onClick={() => onMarcarRetorno(m.pessoa.id, somarDias(m.dia, m.retorno_dias ?? 0))}>Marcar o retorno</button>

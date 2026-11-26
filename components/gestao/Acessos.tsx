@@ -9,7 +9,7 @@ import type { Acesso } from "@/lib/tipos";
 import { Carregar, Erro, ErroDeCarga } from "@/components/Moldura";
 import { AProcurar, BTN_PEQUENO, Explica, Interruptor, Vazio } from "./comum";
 
-const O_QUE: Record<Acesso["o_que"], string> = { ficha: "Ficha", triagem: "Triagem", atendimento: "Atendimento", documento: "Documento" };
+const O_QUE: Record<Acesso["o_que"], string> = { ficha: "Ficha", triagem: "Triagem", atendimento: "Atendimento", documento: "Documento", ia: "BOSS AI" };
 
 /** A base devolve os 200 acessos mais recentes. */
 const LIMITE = 200;

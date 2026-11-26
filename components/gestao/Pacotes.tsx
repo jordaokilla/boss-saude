@@ -32,7 +32,7 @@ function Formulario({ dados, pacote, onGuardado, onFechar }: { dados: Dados; pac
   const [sessoes, setSessoes] = useState(pacote ? String(pacote.sessoes) : "");
   const [preco, setPreco] = useState(pacote ? String(pacote.preco_sem_iva) : "");
   const [validade, setValidade] = useState(pacote?.validade_dias ? String(pacote.validade_dias) : "");
-  const [activo, setActivo] = useState(pacote?.activo ?? true);
+  const [activo, setActivo] = useState(pacote?.activo_proprio ?? true);
 
   const servico = dados.servicos.find((s) => s.id === servicoId);
   const n = inteiro(sessoes);
@@ -134,7 +134,7 @@ function Cartao({ p, isento, onMudar }: { p: Pacote; isento: boolean; onMudar: (
     <li className={`card flex flex-col gap-3 p-4 ${p.activo ? "" : "opacity-75"}`}>
       <div className="flex items-start justify-between gap-2">
         <h2 className="min-w-0 font-display text-base leading-snug font-bold">{p.nome}</h2>
-        {!p.activo && <span className="pill shrink-0">Desligado</span>}
+        {!p.activo && <span className="pill shrink-0">{p.activo_proprio ? "Serviço desligado" : "Desligado"}</span>}
       </div>
       <p className="text-sm text-muted">{p.sessoes} sessões de {p.servico}</p>
       <p>

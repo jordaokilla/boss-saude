@@ -68,6 +68,20 @@ function Formulario({ marcacao, inicial, anteriores, quem }: { marcacao: Marcaca
   const imc = massaCorporal(ler(sinais.peso), altura);
   const alturaEmMetros = altura !== null && altura > 0 && altura < 3;
   const jaNaFila = marcacao.estado === "espera";
+  // Abriu a triagem de outra pessoa por engano: enquanto nada foi guardado, pode largá-la.
+  const podeLargar = marcacao.estado === "em_triagem" && inicial === null;
+
+  async function largar() {
+    setOcupado(true);
+    setErro(null);
+    try {
+      await api.triagemLargar(marcacao.id);
+      router.push("/fila");
+    } catch (err) {
+      setErro(mensagem(err));
+      setOcupado(false);
+    }
+  }
 
   async function guardar() {
     setOcupado(true);
@@ -168,6 +182,11 @@ function Formulario({ marcacao, inicial, anteriores, quem }: { marcacao: Marcaca
           {ocupado ? "A guardar…" : jaNaFila ? "Guardar a triagem" : "Guardar e pôr na fila"}
         </button>
         {!jaNaFila && <p className="text-center text-xs text-muted">A pessoa passa para a fila de {marcacao.profissional.nome}.</p>}
+        {podeLargar && (
+          <button type="button" className="btn btn-ghost w-full" disabled={ocupado} onClick={largar}>
+            Abri por engano: devolver à lista
+          </button>
+        )}
       </div>
     </form>
   );

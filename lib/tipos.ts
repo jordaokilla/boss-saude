@@ -122,6 +122,8 @@ export interface PessoaDados {
   contacto_emergencia?: string | null;
   observacoes?: string | null;
   responsavel_id?: string | null;
+  /** Ao editar, só muda o cliente da factura se este campo for enviado. */
+  billing_client_id?: string | null;
 }
 
 export interface Profissional { user_id: string; nome: string; especialidade: string | null }
@@ -159,7 +161,10 @@ export interface Servico {
   sala_id: string | null;
   equipamento_id: string | null;
   visivel_online: boolean;
+  /** Pode marcar-se: está ligado na casa e o produto está activo no BOSS. */
   activo: boolean;
+  /** Só o interruptor da casa (é este que a Gestão grava). */
+  activo_proprio: boolean;
   /** Contra-indicações (estética). */
   regras: Regras;
   /** Quem faz o serviço; vazio = qualquer pessoa que atende. */
@@ -362,7 +367,7 @@ export interface Ficha {
 
 export interface Acesso {
   quando: string;
-  o_que: "ficha" | "triagem" | "atendimento" | "documento";
+  o_que: "ficha" | "triagem" | "atendimento" | "documento" | "ia";
   urgente: boolean;
   motivo: string | null;
   quem: string | null;
@@ -386,7 +391,10 @@ export interface Pacote {
   /** O que custariam as mesmas sessões avulsas. */
   avulso: number;
   validade_dias: number | null;
+  /** Pode vender-se: o pacote e o serviço estão ligados. */
   activo: boolean;
+  /** Só o interruptor do pacote (é este que a Gestão grava). */
+  activo_proprio: boolean;
 }
 
 export interface LinhaConta {
@@ -461,7 +469,33 @@ export interface FechoDoDia {
   por_profissional: { user_id: string; nome: string; atendidas: number; valor: number }[];
 }
 
+/** O que `pagar` vai cobrar, calculado pela base (a mesma conta, sem gravar nada). */
+export interface ContaCalculada { linhas: number; total: number; pago: number; seguro: number }
+
+/** O que uma pessoa tem por pagar, de qualquer dia. */
+export interface PorReceber {
+  pessoa: PessoaResumo;
+  quantas: number;
+  valor: number;
+  /** O dia da marcação mais antiga por pagar. */
+  desde: string;
+  servicos: string[];
+  /** Já foi atendida (senão, só chegou). */
+  atendida: boolean;
+}
+
 export interface SeguroPorCobrar { seguradora_id: string; nome: string; mes: string; contas: number; valor: number }
+
+// --------------------------------------------------------------- BOSS AI
+
+/** A autorização da pessoa para o BOSS AI ler a sua ficha, e se a casa tem o BOSS AI ligado. */
+export interface Consentimento { ia: boolean; ia_em: string | null; ia_ligada: boolean }
+
+/** O resumo antes do atendimento. Aparece como «para confirmar»; não se grava. */
+export interface ResumoIA { resumo: string; pontos: string[] }
+
+/** As notas ditadas, arrumadas nos campos. Só entram na ficha quando quem atende aceita. */
+export interface NotasIA { tipo: "consulta" | "sessao"; transcricao: string; campos: Partial<Record<keyof NotasDados, string>> }
 
 // --------------------------------------------------------------- público
 
@@ -472,6 +506,8 @@ export interface VezPublica {
   hora?: string;
   estado?: "aguarda_triagem" | "triagem" | "espera" | "chamado" | "atendido";
   a_frente?: number;
+  /** Há alguém lá dentro agora (na triagem, ou com quem a vai atender). */
+  em_curso?: boolean;
   chamado_em?: string | null;
   profissional?: string;
   sala?: string | null;

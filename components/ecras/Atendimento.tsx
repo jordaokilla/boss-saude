@@ -10,6 +10,7 @@ import type { Atendimento as AtendimentoT, ContextoAtendimento, Eu } from "@/lib
 import { AlertasDeSaude, EtiquetaEstado, EtiquetaPrioridade, Senha } from "@/components/Etiquetas";
 import { Aviso, Carregar, Erro, ErroDeCarga, Moldura } from "@/components/Moldura";
 import { BlocoAvaliacao } from "@/components/atendimento/AvaliacaoForm";
+import { DitadoBossAI, ResumoBossAI, useConsentimento } from "@/components/atendimento/BossAI";
 import { BOTAO_PEQUENO, aPessoa, diaDe, fototipo } from "@/components/atendimento/comum";
 import { BlocoDocumentos } from "@/components/atendimento/Documentos";
 import { Historico, ListaEmendas } from "@/components/atendimento/Historico";
@@ -115,6 +116,8 @@ function PorChamar({ eu, ctx, quem, onChamada }: { eu: Eu; ctx: ContextoAtendime
   const [dia] = useState(hoje);
   const m = ctx.marcacao;
   const pessoa = aPessoa(quem, ctx.pessoa.sexo);
+  // O resumo do BOSS AI é só de quem vai atender esta marcação (a base recusa aos outros).
+  const consentimento = useConsentimento(ctx.pessoa.id, eu.casa?.funcoes.ia === true && m.profissional.user_id === eu.user_id);
   const podeChamar = m.dia === dia && (m.estado === "espera" || m.estado === "chegou");
   const texto =
     m.dia !== dia ? "Só se chama no dia da marcação."
@@ -156,6 +159,7 @@ function PorChamar({ eu, ctx, quem, onChamada }: { eu: Eu; ctx: ContextoAtendime
           </section>
         </div>
         <div className="space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <ResumoBossAI marcacao={m.id} c={consentimento} quem={pessoa} />
           <Consultar ctx={ctx} />
         </div>
         <div className="lg:col-start-1 lg:row-start-2">
@@ -229,6 +233,7 @@ function Aberto({ eu, ctx, atendimento, quem, definir, recarregar }: {
     });
   const notas = useNotas(m.id, a, editavel && !aConcluir, comNotas);
   const pessoa = aPessoa(quem, ctx.pessoa.sexo);
+  const consentimento = useConsentimento(ctx.pessoa.id, eu.casa?.funcoes.ia === true && m.profissional.user_id === eu.user_id);
 
   // A sessão mais recente do mesmo serviço, para lembrar o programa e a energia usados.
   const anterior = sessao ? ctx.historico.find((h) => h.tipo === "sessao" && h.servico === m.servico.nome) ?? null : null;
@@ -270,6 +275,7 @@ function Aberto({ eu, ctx, atendimento, quem, definir, recarregar }: {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start">
         <div className="space-y-4 lg:col-start-2 lg:row-start-1">
+          {!a.concluido_em && <ResumoBossAI marcacao={m.id} c={consentimento} quem={pessoa} />}
           <Consultar ctx={ctx} />
         </div>
 
@@ -292,11 +298,15 @@ function Aberto({ eu, ctx, atendimento, quem, definir, recarregar }: {
                   onGuardada={recarregar}
                 />
               )}
+              {editavel && <DitadoBossAI marcacao={m.id} c={consentimento} notas={notas} quem={pessoa} />}
               <RegistoSessao notas={notas} editavel={editavel} atendimento={a} anterior={anterior} />
               <Assinatura marcacao={m.id} atendimento={a} editavel={editavel} quem={pessoa} onAssinada={comAtendimento} />
             </>
           ) : (
-            <NotasConsulta notas={notas} editavel={editavel} atendimento={a} />
+            <>
+              {editavel && <DitadoBossAI marcacao={m.id} c={consentimento} notas={notas} quem={pessoa} />}
+              <NotasConsulta notas={notas} editavel={editavel} atendimento={a} />
+            </>
           )}
           <ListaEmendas emendas={a.emendas} />
           {a.fechado && <NovaEmenda marcacao={m.id} onFeita={comAtendimento} />}

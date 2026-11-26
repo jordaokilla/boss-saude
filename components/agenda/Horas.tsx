@@ -10,15 +10,17 @@ export interface HoraEscolhida { user_id: string; nome: string; inicio: string }
  * As horas livres de um serviço num dia, por profissional, como botões. `profissional` nulo mostra todos os
  * que fazem o serviço. Quem escolhe a hora escolhe também o profissional.
  */
-export function EscolherHora({ servico, dia, profissional, escolhida, desligado = false, onEscolher }: {
+export function EscolherHora({ servico, dia, profissional, ignorar = null, escolhida, desligado = false, onEscolher }: {
   servico: string;
   dia: string;
   profissional: string | null;
+  /** Ao mudar a hora de uma marcação: as horas que ela própria ocupa contam como livres. */
+  ignorar?: string | null;
   escolhida?: HoraEscolhida | null;
   desligado?: boolean;
   onEscolher: (h: HoraEscolhida) => void;
 }) {
-  const { dados, erro, recarregar } = useDadosPorChave(`${servico}|${dia}|${profissional ?? ""}`, () => api.horasLivres(servico, dia, profissional));
+  const { dados, erro, recarregar } = useDadosPorChave(`${servico}|${dia}|${profissional ?? ""}|${ignorar ?? ""}`, () => api.horasLivres(servico, dia, profissional, ignorar));
 
   if (!dados) {
     if (erro) return <ErroDeCarga erro={erro} onTentar={recarregar} />;

@@ -6,7 +6,7 @@ import { Clock, DoorOpen, QrCode } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
 import { useAgora, useAoVivo, useDados } from "@/lib/aoVivo";
 import { enderecoPublico } from "@/lib/config";
-import { diaLongo, ha, hora } from "@/lib/formato";
+import { diaLongo, ha, hora, tempo } from "@/lib/formato";
 import type { Eu, Marcacao } from "@/lib/tipos";
 import { EtiquetaEstado, EtiquetaPrioridade, Senha } from "@/components/Etiquetas";
 import { Folha } from "@/components/Folha";
@@ -15,14 +15,7 @@ import { QR } from "@/components/QR";
 
 type Seccao = "triagem" | "espera" | "em_atendimento";
 
-/** «12 min», «1 h 05»: o formato de `ha`, a partir dos minutos que a base contou. */
-function tempo(min: number): string {
-  if (min < 1) return "agora";
-  if (min < 60) return `${min} min`;
-  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
-}
-
-function Cartao({ m, seccao, eu, agora, ocupado, aChamar, erro, onChamar, onVer }: {
+function Cartao({ m, seccao, eu, agora, ocupado, aChamar, aDevolver, erro, onChamar, onDevolver, onVer }: {
   m: Marcacao;
   seccao: Seccao;
   eu: Eu;
@@ -30,8 +23,11 @@ function Cartao({ m, seccao, eu, agora, ocupado, aChamar, erro, onChamar, onVer 
   /** Há uma chamada a correr (neste cartão ou noutro). */
   ocupado: boolean;
   aChamar: boolean;
+  aDevolver: boolean;
   erro: string | null;
   onChamar: () => void;
+  /** Chamou por engano: a pessoa volta à fila (a base recusa se já há notas ou documentos). */
+  onDevolver: () => void;
   /** Recepção e gerente: abrir a senha e o QR de «a sua vez». */
   onVer: (() => void) | null;
 }) {
@@ -130,8 +126,18 @@ function Cartao({ m, seccao, eu, agora, ocupado, aChamar, erro, onChamar, onVer 
           </div>
         )}
         {seccao === "em_atendimento" && minha && (
-          <div className="mt-3 flex">
-            <Link href={`/atendimento?m=${m.id}`} className="btn btn-strong flex-1">Continuar</Link>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link
+              href={`/atendimento?m=${m.id}`}
+              aria-disabled={ocupado || undefined}
+              tabIndex={ocupado ? -1 : undefined}
+              className={`btn btn-strong flex-1 whitespace-nowrap ${ocupado ? "pointer-events-none opacity-50" : ""}`}
+            >
+              Continuar
+            </Link>
+            <button type="button" className="btn btn-ghost flex-1 whitespace-nowrap" disabled={ocupado} onClick={onDevolver}>
+              {aDevolver ? "A devolver…" : "Devolver à fila"}
+            </button>
           </div>
         )}
 
@@ -148,6 +154,7 @@ export function Fila({ eu }: { eu: Eu }) {
   const { dados: fila, erro, recarregar } = useDados(() => api.fila());
   useAoVivo(eu.company_id, recarregar);
   const [aChamar, setAChamar] = useState<string | null>(null);
+  const [aDevolver, setADevolver] = useState<string | null>(null);
   const [falha, setFalha] = useState<{ id: string; texto: string } | null>(null);
   const [aVer, setAVer] = useState<string | null>(null);
 
@@ -166,6 +173,19 @@ export function Fila({ eu }: { eu: Eu }) {
       await recarregar();
       setAChamar(null);
     }
+  }
+
+  async function devolver(m: Marcacao) {
+    setADevolver(m.id);
+    setFalha(null);
+    try {
+      await api.devolverAFila(m.id);
+    } catch (err) {
+      // Por exemplo: «Já escreveu notas neste atendimento. Conclua-o.»
+      setFalha({ id: m.id, texto: mensagem(err) });
+    }
+    await recarregar();
+    setADevolver(null);
   }
 
   const recepcao = eu.papel === "recepcao" || eu.papel === "gerente";
@@ -230,10 +250,12 @@ export function Fila({ eu }: { eu: Eu }) {
                       seccao={s.chave}
                       eu={eu}
                       agora={agora}
-                      ocupado={aChamar !== null}
+                      ocupado={aChamar !== null || aDevolver !== null}
                       aChamar={aChamar === m.id}
+                      aDevolver={aDevolver === m.id}
                       erro={falha?.id === m.id ? falha.texto : null}
                       onChamar={() => chamar(m)}
+                      onDevolver={() => devolver(m)}
                       onVer={recepcao ? () => setAVer(m.id) : null}
                     />
                   ))}

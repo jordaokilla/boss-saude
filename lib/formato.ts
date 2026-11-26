@@ -14,6 +14,14 @@ export function ha(iso: string | null | undefined, agora: number): string {
   return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
 }
 
+/** «12 min», «1 h 05», a partir de um número de minutos. */
+export function tempo(min: number | null | undefined): string {
+  if (min === null || min === undefined) return "";
+  if (min < 1) return "agora";
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}`;
+}
+
 /** Hora de um instante, em Luanda: «09:04». */
 export function hora(iso: string | null | undefined): string {
   if (!iso) return "";
@@ -32,7 +40,7 @@ export function somarDias(dia: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** «Quinta, 26 de Novembro» a partir de «AAAA-MM-DD». */
+/** «Quinta-feira, 26 de Novembro» a partir de «AAAA-MM-DD». */
 export function diaLongo(dia: string): string {
   const t = new Intl.DateTimeFormat("pt-AO", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${dia}T12:00:00Z`));
   return t.charAt(0).toUpperCase() + t.slice(1).replace(/ de ([a-zç])/, (_, l: string) => ` de ${l.toUpperCase()}`);

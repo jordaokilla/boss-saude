@@ -97,7 +97,7 @@ function Formulario({ casa, dados, servico, produto, onTrocar, onGuardado, onFec
   const [aparelho, setAparelho] = useState(servico?.equipamento_id ?? "");
   // Quem já não atende sai da escolha: a base recusa um serviço com alguém que não atende.
   const [quem, setQuem] = useState<string[]>(() => (servico?.profissionais ?? []).filter((id) => dados.profissionais.some((p) => p.user_id === id)));
-  const [activo, setActivo] = useState(servico?.activo ?? true);
+  const [activo, setActivo] = useState(servico?.activo_proprio ?? true);
 
   const salas = dados.salas.filter((s) => s.tipo === "sala" && (s.activa || s.id === servico?.sala_id));
   const aparelhos = dados.salas.filter((s) => s.tipo === "equipamento" && (s.activa || s.id === servico?.equipamento_id));
@@ -323,7 +323,7 @@ function Cartao({ s, dados, mostrarArea, comRegras, onMudar, onRegras }: { s: Se
     <li className={`card flex flex-col gap-3 p-4 ${s.activo ? "" : "opacity-75"}`}>
       <div className="flex items-start justify-between gap-2">
         <h3 className="min-w-0 font-display text-base leading-snug font-bold">{s.nome}</h3>
-        {!s.activo && <span className="pill shrink-0">Desligado</span>}
+        {!s.activo && <span className="pill shrink-0">{s.activo_proprio ? "Produto desligado no BOSS" : "Desligado"}</span>}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         {mostrarArea && <span className="pill bg-accent-soft text-accent-text">{AREA[s.area]}</span>}

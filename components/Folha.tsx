@@ -22,7 +22,7 @@ export function Folha({ aberta, titulo, onFechar, children }: { aberta: boolean;
         <div className="max-h-[86vh] overflow-y-auto">
           <div className="flex items-center justify-between gap-3 px-5 pt-5">
             <h2 className="h-title">{titulo}</h2>
-            <button type="button" onClick={onFechar} aria-label="Fechar" className="rounded-lg p-2 text-muted hover:text-ink"><X size={20} /></button>
+            <button type="button" onClick={onFechar} aria-label="Fechar" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:text-ink"><X size={20} /></button>
           </div>
           <div className="p-5">{children}</div>
         </div>

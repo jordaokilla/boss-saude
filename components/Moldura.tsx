@@ -30,7 +30,7 @@ export function ErroDeCarga({ erro, onTentar }: { erro: string; onTentar: () => 
   return (
     <div className="card p-5" role="alert">
       <p className="text-[15px]">{erro}</p>
-      <button type="button" className="btn btn-ghost btn-sm mt-3" onClick={onTentar}>Tentar de novo</button>
+      <button type="button" className="btn btn-ghost btn-sm mt-3 min-h-11" onClick={onTentar}>Tentar de novo</button>
     </div>
   );
 }
@@ -64,7 +64,7 @@ function itensDe(eu: Eu): { href: string; nome: string; caminhos: string[] }[] {
     itens.push({ href: "/agenda", nome: "Agenda", caminhos: ["/agenda"] });
     itens.push({ href: "/fila", nome: "Fila", caminhos: ["/fila", "/triagem", "/atendimento"] });
   }
-  itens.push({ href: "/pessoas", nome: eu.casa?.tipo === "estetica" ? "Clientes" : eu.casa?.tipo === "ambas" ? "Pessoas" : "Pacientes", caminhos: ["/pessoas", "/pessoa"] });
+  itens.push({ href: "/pessoas", nome: eu.casa?.tipo === "estetica" ? "Clientes" : eu.casa?.tipo === "ambas" ? "Pessoas" : "Pacientes", caminhos: ["/pessoas", "/pessoa", "/ficha", "/documento"] });
   if (recepcao) itens.push({ href: "/caixa", nome: "Caixa", caminhos: ["/caixa", "/conta"] });
   if (eu.papel === "gerente") itens.push({ href: "/gestao", nome: "Gestão", caminhos: ["/gestao"] });
   return itens;
@@ -78,7 +78,7 @@ function Navegacao({ eu }: { eu: Eu }) {
       {itens.map((i) => {
         const activo = i.caminhos.some((c) => caminho === c || caminho.startsWith(`${c}/`));
         return (
-          <Link key={i.href} href={i.href} aria-current={activo ? "page" : undefined} className={`tab ${activo ? "tab-on" : ""}`}>
+          <Link key={i.href} href={i.href} aria-current={activo ? "page" : undefined} className={`tab min-h-11 ${activo ? "tab-on" : ""}`}>
             {i.nome}
           </Link>
         );
@@ -161,14 +161,14 @@ export function Moldura({ papeis, soQuemAtende = false, children }: { papeis: Pa
       )}
       <header className="sticky top-0 z-30 border-b border-line bg-surface print:hidden">
         <div className="container-x flex h-14 items-center justify-between gap-3">
-          <Link href={inicioDe(eu)} className="flex min-w-0 items-center gap-2.5">
+          <Link href={inicioDe(eu)} className="flex min-h-11 min-w-0 items-center gap-2.5">
             <Image src="/boss.png" alt="BOSS" width={96} height={96} className="h-8 w-8 rounded-lg" />
             <span className="min-w-0">
               <span className="block truncate font-display text-[15px] leading-tight font-bold">{eu.casa?.nome ?? "BOSS Saúde"}</span>
               <span className="block truncate text-xs leading-tight text-muted">{eu.nome} · {papelDe(eu)}</span>
             </span>
           </Link>
-          <button type="button" onClick={sair} className="btn btn-ghost btn-sm shrink-0" aria-label="Sair da conta">
+          <button type="button" onClick={sair} className="btn btn-ghost btn-sm min-h-11 shrink-0" aria-label="Sair da conta">
             <LogOut size={15} aria-hidden />
             <span className="hidden sm:inline">Sair</span>
           </button>
