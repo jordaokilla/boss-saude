@@ -539,5 +539,75 @@ r = await recepcao.rpc("contas_do_dia");
 ok(r.d?.length === 5 && r.d.every((c) => c.pessoa?.nome) && r.d.filter((c) => c.factura_numero).length === 4 && !!(await medica.rpc("contas_do_dia")).erro, "a recepção vê as cinco contas do dia, para voltar a imprimir um talão", r);
 ok(!!(await recepcao.ver("contas")).erro && !!(await dono.ver("conta_pagamentos")).erro && !!(await recepcao.ver("pacotes_pessoa")).erro && !!(await recepcao.rpc("_seguro", { p_pessoa: paulo })).erro && !!(await recepcao.rpc("_cliente_de", { p_emp: (await recepcao.rpc("eu")).d.company_id, p_pessoa: ana })).erro, "as tabelas das contas e as funções internas continuam fechadas");
 
+// ============================================================================================================
+// Afinações: desfazer um toque por engano, «do pacote» desde a chegada, a conta calculada na base, o que está
+// por receber de todos os dias, mudar a hora sem tropeçar na própria marcação.
+
+// --- desfazer
+r = await enf.rpc("triagem_abrir", { p_marcacao: hP2 });
+ok(r.d?.marcacao?.estado === "em_triagem" && !!(await recepcao.rpc("triagem_largar", { p_marcacao: hP2 })).erro, "a enfermagem abriu a triagem por engano; a recepção não a larga por ela");
+ok((await enf.rpc("triagem_largar", { p_marcacao: hP2 })).d?.estado === "chegou" && !!(await enf.rpc("triagem_largar", { p_marcacao: hP2 })).erro, "a enfermagem larga a triagem: a pessoa volta a aguardar");
+r = await medica.rpc("chamar", { p_marcacao: hP2 });
+ok(r.d?.marcacao?.estado === "em_atendimento" && !!(await medico.rpc("devolver_a_fila", { p_marcacao: hP2 })).erro && !!(await recepcao.rpc("devolver_a_fila", { p_marcacao: hP2 })).erro, "a médica chamou por engano; só ela desfaz");
+r = await medica.rpc("devolver_a_fila", { p_marcacao: hP2 });
+ok(r.d?.estado === "espera" && r.d.chamado_em === null && (await medica.rpc("atendimento", { p_marcacao: hP2 })).d?.atendimento === null && (await medica.rpc("fila")).d?.em_atendimento?.length === 0, "devolvida à fila: o atendimento desfaz-se e a médica fica livre", r);
+await medica.rpc("chamar", { p_marcacao: hP2 });
+await medica.rpc("atendimento_guardar", { p_marcacao: hP2, p: { observacao: "Garganta melhor" } });
+ok(/notas/.test((await medica.rpc("devolver_a_fila", { p_marcacao: hP2 })).erro ?? ""), "com notas já escritas, o atendimento conclui-se em vez de se devolver");
+await medica.rpc("atendimento_concluir", { p_marcacao: hP2 });
+ok(!!(await recepcao.rpc("sem_cobranca_desfazer", { p_marcacao: hR2 })).erro && (await dono.rpc("sem_cobranca_desfazer", { p_marcacao: hR2 })).d?.pagamento === "por_pagar", "quem gere volta a cobrar o que tinha ficado sem cobrança");
+r = await recepcao.rpc("por_receber");
+ok(r.d?.length === 1 && r.d[0].pessoa.nome === "Rui Tomás" && r.d[0].valor === 18000 && r.d[0].quantas === 1 && r.d[0].atendida === true && r.d[0].desde === HOJE && !!(await medica.rpc("por_receber")).erro, "a lista do que está por receber junta tudo, por pessoa", r);
+await recepcao.rpc("sem_cobranca", { p_marcacao: hR2, p_motivo: "Retorno gratuito" });
+
+// --- do pacote desde a chegada
+const hJ3 = (await marcar(recepcao, joana, sv.laser, estetica, HOJE, "19:00")).d?.id;
+r = await recepcao.rpc("chegada", { p_marcacao: hJ3 });
+ok(r.d?.pagamento === "pacote" && (await recepcao.rpc("por_receber")).d?.length === 0, "quem tem pacote com saldo aparece como «do pacote» logo à chegada, e não por receber", r);
+await recepcao.rpc("cancelar", { p_marcacao: hJ3, p_motivo: "Teve de sair" });
+
+// --- a conta calculada na base, com seguro, IVA e um pacote
+const hA2 = (await marcar(recepcao, ana, sv.limpeza, estetica, HOJE, "18:00")).d?.id;
+await recepcao.rpc("chegada", { p_marcacao: hA2 });
+await recepcao.rpc("pessoa_seguro", { p_pessoa: ana, p_seguradora: seg, p_numero: "SE-00777" });
+r = await recepcao.rpc("conta_calcular", { p_pessoa: ana });
+ok(r.d?.total === 18000 && r.d.pago === 18000 && r.d.seguro === 0 && r.d.linhas === 1, "a base calcula a conta: sem seguro, a Ana paga os 18 000 Kz", r);
+r = await recepcao.rpc("conta_calcular", { p_pessoa: ana, p_pacotes: [pac], p_cobertura: 37.5 });
+const calc = r.d;
+ok(calc?.total === 75000 && calc.pago === 68250 && calc.seguro === 6750 && calc.linhas === 2, "com 37,5% de seguro na limpeza e um pacote: 68 250 Kz a pagar e 6 750 Kz para o seguro (o seguro não cobre o pacote)", r);
+ok(!!(await medica.rpc("conta_calcular", { p_pessoa: ana })).erro, "quem atende não calcula contas");
+r = await recepcao.rpc("pagar", { p_pessoa: ana, p_pacotes: [pac], p_cobertura: 37.5, p_partes: [{ forma: "numerario", valor: 60000 }, { forma: "multicaixa", valor: calc.pago - 60000 }] });
+ok(r.d?.pago === calc.pago && r.d.seguro === calc.seguro && r.d.total === calc.total, "o que se recebe é exactamente o que a base tinha calculado, mesmo dividido em partes", r);
+
+// --- pequenos acertos
+r = await recepcao.rpc("pessoa_guardar", { p: { id: ana, nome: "Ana Domingos", telefone: "923 111 333", nascimento: "1992-03-10", sexo: "f" } });
+ok(r.d?.telefone === "923 111 333" && r.d.cliente?.nif === "005512345LA041", "mudar o telefone da Ana não lhe tira o cliente da factura", r);
+r = await recepcao.rpc("horas_livres", { p_servico: sv.laser, p_dia: daquiA(9), p_profissional: estetica.id });
+const semIgnorar = r.d?.[0]?.horas ?? [];
+r = await recepcao.rpc("horas_livres", { p_servico: sv.laser, p_dia: daquiA(9), p_profissional: estetica.id, p_ignorar: laserAna });
+ok(!semIgnorar.includes("10:00") && !semIgnorar.includes("10:15") && r.d?.[0]?.horas?.includes("10:00") && r.d[0].horas.includes("10:15"), "ao mudar a hora de uma marcação, as horas dela contam como livres", r);
+ok((await dono.rpc("servicos", { p_todos: true })).d?.every((s) => typeof s.activo_proprio === "boolean") && (await dono.rpc("pacotes", { p_todos: true })).d?.every((k) => k.activo_proprio === true), "o serviço e o pacote dizem o seu próprio «ligado»");
+r = await publico.rpc("publico_vez", { p_chave: vezPaulo });
+ok(r.d?.estado === "atendido" && r.d.em_curso === false, "«a sua vez» diz se há alguém lá dentro");
+
+// ============================================================================================================
+// BOSS AI: a autorização da pessoa e o contexto sem identificação que segue para o modelo.
+r = await recepcao.rpc("consentimento", { p_pessoa: rui });
+ok(r.d?.ia === false && r.d.ia_ligada === true, "o Rui ainda não autorizou o BOSS AI", r);
+ok(/não autorizou/.test((await medica.rpc("ia_contexto", { p_marcacao: hR2, p_para: "resumo" })).erro ?? ""), "sem autorização da pessoa, nada segue para o BOSS AI");
+r = await recepcao.rpc("consentimento_ia", { p_pessoa: rui, p_autoriza: true });
+ok(r.d?.ia === true && !!r.d.ia_em && !!(await sem.rpc("consentimento_ia", { p_pessoa: rui, p_autoriza: true })).erro && !!(await medico.rpc("consentimento_ia", { p_pessoa: joana, p_autoriza: true })).erro, "a recepção regista a autorização; quem não tem papel, ou não atende a pessoa, não", r);
+r = await medica.rpc("ia_contexto", { p_marcacao: hR2, p_para: "resumo" });
+const texto = JSON.stringify(r.d ?? {});
+ok(r.d?.tipo === "consulta" && !!r.d.company_id && r.d.contexto?.idade === 5 && r.d.contexto.sexo === "m" && r.d.contexto.visitas_anteriores?.length === 1 && r.d.contexto.visitas_anteriores[0].diagnostico === "Crise de asma" && r.d.contexto.visitas_anteriores[0].ha_dias === 0 && r.d.contexto.visitas_anteriores[0].medicoes?.saturacao === 89, "com autorização, a médica recebe o contexto: idade, sexo e a visita anterior com as medições", r);
+ok(!/Rui|Tomás|processo|telefone|documento|"nome"/.test(texto), "o contexto não leva o nome, o telefone nem o número de processo", texto);
+ok(!!(await medico.rpc("ia_contexto", { p_marcacao: hR2, p_para: "resumo" })).erro && !!(await recepcao.rpc("ia_contexto", { p_marcacao: hR2, p_para: "resumo" })).erro && !!(await dono.rpc("ia_contexto", { p_marcacao: hR2, p_para: "resumo" })).erro && !!(await medica.rpc("ia_contexto", { p_marcacao: hR2, p_para: "tudo" })).erro, "só quem atende a marcação pede o resumo");
+ok((await medica.rpc("ia_contexto", { p_marcacao: hR2, p_para: "ditado" })).d?.tipo === "consulta" && /notas estão abertas/.test((await medica.rpc("ia_contexto", { p_marcacao: hR, p_para: "ditado" })).erro ?? ""), "o ditado só se arruma enquanto as notas estão abertas");
+ok((await dono.rpc("acessos", { p_pessoa: rui })).d?.some((a) => a.o_que === "ia" && a.quem === "Paula Neto"), "cada pedido ao BOSS AI fica no registo de acessos");
+await dono.rpc("casa_guardar", { p_funcoes: { ia: false } });
+ok(/desligado/.test((await medica.rpc("ia_contexto", { p_marcacao: hR2, p_para: "resumo" })).erro ?? "") && (await recepcao.rpc("consentimento", { p_pessoa: rui })).d?.ia_ligada === false, "com o BOSS AI desligado na casa, nada segue");
+await dono.rpc("casa_guardar", { p_funcoes: { ia: null } });
+ok((await recepcao.rpc("consentimento_ia", { p_pessoa: rui, p_autoriza: false })).d?.ia === false && !!(await medica.rpc("ia_contexto", { p_marcacao: hR2, p_para: "resumo" })).erro, "a pessoa pode retirar a autorização");
+
 console.log(`\n${passou} passaram, ${falhou} falharam`);
 process.exit(falhou ? 1 : 0);
