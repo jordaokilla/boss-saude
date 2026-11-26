@@ -24,6 +24,8 @@ export interface Eu {
   activo: boolean;
   modulo: "activo" | "suspenso" | "desligado";
   ja_configurado: boolean;
+  /** É a empresa de demonstração (dados de exemplo, repostos sozinhos). */
+  demonstracao: boolean;
   /** Porque não se pode ligar ou usar em pleno (plano, subscrição); nulo = pode. */
   bloqueio: string | null;
   papel: Papel | null;

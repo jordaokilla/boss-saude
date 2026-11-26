@@ -45,6 +45,9 @@ export const api = {
   casaGuardar: (d: { nome?: string; tipo?: TipoCasa; funcoes?: Partial<Record<Funcao, boolean | null>>; largura_talao?: 58 | 80 }) =>
     rpc<Eu>("casa_guardar", { p_nome: d.nome ?? null, p_tipo: d.tipo ?? null, p_funcoes: d.funcoes ?? null, p_largura_talao: d.largura_talao ?? null }),
 
+  /** Só na empresa de demonstração: volta a pôr as pessoas, a fila e as marcações de exemplo. */
+  demoRepor: () => rpc<Eu>("demo_repor"),
+
   // --- equipa, salas e serviços
   equipa: () => rpc<MembroEquipa[]>("equipa_lista"),
   /** Papel nulo tira a pessoa do BOSS Saúde. `atende`: um gerente que também tem agenda. */
