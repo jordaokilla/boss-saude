@@ -16,8 +16,9 @@ URL=https://<projecto>.supabase.co CHAVE=<chave publicável> SENHA=<senha dos ut
 A base de testes é a mesma do BOSS Restaurante. Por ordem:
 
 1. `boss-restaurante/base-de-testes/01_nucleo_boss_minimo.sql` (o mínimo do BOSS);
-2. `base-de-testes/01_boss_agenda_minima.sql` (turnos, férias, reuniões e acessos por empresa);
+2. `base-de-testes/01_boss_agenda_minima.sql` (turnos, férias, reuniões, acessos por empresa e avisos);
 3. as migrações `*_saude*.sql` do `appbossao`, por ordem;
-4. `base-de-testes/02_dados_de_teste.sql`, depois de `set teste.senha = '<senha>';`.
+4. `base-de-testes/02_ajudas_de_teste.sql` (ajudas das provas);
+5. `base-de-testes/03_dados_de_teste.sql`, depois de `set teste.senha = '<senha>';`.
 
-Para repetir as provas do princípio: `base-de-testes/03_repor.sql`.
+Para repetir as provas do princípio: `base-de-testes/04_repor.sql`.

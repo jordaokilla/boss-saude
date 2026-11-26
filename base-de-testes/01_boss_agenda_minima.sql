@@ -130,3 +130,28 @@ begin
 end $$;
 revoke all on function public.teste_agenda(uuid, text, date, time, time) from public, anon;
 grant execute on function public.teste_agenda(uuid, text, date, time, time) to authenticated;
+
+-- O sino do BOSS: os avisos que o BOSS Saúde deixa a quem atende e a quem gere.
+create table if not exists public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  type text not null,
+  title text not null,
+  message text,
+  link text,
+  reference_id uuid,
+  is_read boolean default false,
+  created_at timestamptz default now()
+);
+alter table public.notifications enable row level security;
+
+-- Só na base de testes: as provas lêem os avisos de quem chama.
+create or replace function public.teste_avisos() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('tipo', n.type, 'titulo', n.title, 'mensagem', n.message, 'link', n.link)
+                            order by n.created_at), '[]'::jsonb)
+    from public.notifications n where n.user_id = (select auth.uid());
+$$;
+revoke all on function public.teste_avisos() from public, anon;
+grant execute on function public.teste_avisos() to authenticated;
