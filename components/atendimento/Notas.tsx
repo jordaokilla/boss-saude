@@ -1,5 +1,6 @@
 "use client";
 // As notas da consulta: queixa, observação, diagnóstico, plano e o retorno. Guardam-se sozinhas.
+import { useLayoutEffect, useRef } from "react";
 import type { Atendimento } from "@/lib/tipos";
 import { BOTAO_PEQUENO } from "./comum";
 import type { CampoTexto, Notas } from "./useNotas";
@@ -21,10 +22,19 @@ export function LinhaDaGuarda({ notas }: { notas: Notas }) {
 
 /** Um campo de texto grande, com rótulo. */
 export function CampoGrande({ id, rotulo, notas, campo, linhas, max, exemplo }: { id: string; rotulo: string; notas: Notas; campo: CampoTexto; linhas: number; max: number; exemplo?: string }) {
+  const valor = notas.valores[campo];
+  // A caixa cresce com o texto (o ditado do BOSS AI pode trazer várias linhas de uma vez).
+  const caixa = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = caixa.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }, [valor]);
   return (
     <div>
       <label className="field-label" htmlFor={id}>{rotulo}</label>
-      <textarea id={id} className="field" rows={linhas} maxLength={max} placeholder={exemplo} value={notas.valores[campo]} onChange={(e) => notas.mudar(campo, e.target.value)} />
+      <textarea ref={caixa} id={id} className="field resize-none overflow-hidden" rows={linhas} maxLength={max} placeholder={exemplo} value={valor} onChange={(e) => notas.mudar(campo, e.target.value)} />
     </div>
   );
 }

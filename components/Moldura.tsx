@@ -2,7 +2,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { LogOut } from "lucide-react";
 import { BASE_DE_TESTES, PLANOS_DO_BOSS } from "@/lib/config";
 import { PAPEL } from "@/lib/formato";
@@ -73,8 +73,15 @@ function itensDe(eu: Eu): { href: string; nome: string; caminhos: string[] }[] {
 function Navegacao({ eu }: { eu: Eu }) {
   const caminho = usePathname();
   const itens = itensDe(eu);
+  // No telemóvel, quem gere tem cinco separadores e nem todos cabem: o activo rola para dentro do ecrã.
+  const faixa = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = faixa.current;
+    const activo = el?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (el && activo) el.scrollTo({ left: activo.offsetLeft - (el.clientWidth - activo.offsetWidth) / 2 });
+  }, [caminho]);
   return (
-    <nav aria-label="Principal" className="container-x flex gap-1.5 overflow-x-auto pb-2.5">
+    <nav ref={faixa} aria-label="Principal" className="container-x flex gap-1.5 overflow-x-auto pb-2.5">
       {itens.map((i) => {
         const activo = i.caminhos.some((c) => caminho === c || caminho.startsWith(`${c}/`));
         return (
@@ -168,7 +175,7 @@ export function Moldura({ papeis, soQuemAtende = false, children }: { papeis: Pa
               <span className="block truncate text-xs leading-tight text-muted">{eu.nome} · {papelDe(eu)}</span>
             </span>
           </Link>
-          <button type="button" onClick={sair} className="btn btn-ghost btn-sm min-h-11 shrink-0" aria-label="Sair da conta">
+          <button type="button" onClick={sair} className="btn btn-ghost btn-sm min-h-11 min-w-11 shrink-0" aria-label="Sair da conta">
             <LogOut size={15} aria-hidden />
             <span className="hidden sm:inline">Sair</span>
           </button>

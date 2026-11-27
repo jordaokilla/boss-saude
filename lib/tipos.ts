@@ -486,6 +486,51 @@ export interface PorReceber {
 
 export interface SeguroPorCobrar { seguradora_id: string; nome: string; mes: string; contas: number; valor: number }
 
+// --------------------------------------------------------------- lembretes
+
+/**
+ * Se esta pessoa pode receber o lembrete pelo WhatsApp, pelas regras contra o bloqueio dos números (as do BOSS,
+ * conferidas na base): «pode», ou porque não. A quem não pode, lembra-se por telefone.
+ */
+export type EstadoWhatsApp =
+  | "pode"
+  /** Esta marcação já teve o seu lembrete pelo WhatsApp (um só por marcação). */
+  | "ja_enviado"
+  /** A casa não tem um número de WhatsApp ligado ao BOSS. */
+  | "sem_numero"
+  /** Nunca escreveu para o número da casa. */
+  | "nunca"
+  /** Não escreve para o número da casa há mais de 90 dias. */
+  | "antiga"
+  /** Pediu para não receber mensagens. */
+  | "parou"
+  /** Deixou os dois últimos lembretes sem resposta. */
+  | "sem_resposta"
+  | "sem_telefone";
+
+/** Uma marcação a lembrar: a mensagem já vem escrita pela base. */
+export interface Lembrete {
+  marcacao: Marcacao;
+  /** O telefone de quem recebe (o da pessoa ou, numa criança, o do responsável). */
+  telefone: string | null;
+  whatsapp_estado: EstadoWhatsApp;
+  /** O número com o indicativo, para o WhatsApp; só vem quando se pode enviar. */
+  whatsapp: string | null;
+  mensagem: string;
+  lembrete_em: string | null;
+  lembrete_via: "whatsapp" | "telefone" | null;
+  lembrete_por: string | null;
+}
+
+export interface Lembretes {
+  dia: string;
+  /** O número da casa ligado ao BOSS, para quem ainda não escreveu poder escrever primeiro. */
+  casa_whatsapp: string | null;
+  /** Na demonstração os telefones são de exemplo: a mensagem não chega a ninguém. */
+  demonstracao: boolean;
+  itens: Lembrete[];
+}
+
 // --------------------------------------------------------------- BOSS AI
 
 /** A autorização da pessoa para o BOSS AI ler a sua ficha, e se a casa tem o BOSS AI ligado. */

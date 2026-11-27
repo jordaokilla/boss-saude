@@ -141,7 +141,7 @@ function PorChamar({ eu, ctx, quem, onChamada }: { eu: Eu; ctx: ContextoAtendime
             <Erro>{erro}</Erro>
             <button
               type="button"
-              className="btn btn-strong w-full sm:w-auto sm:min-w-48"
+              className="btn btn-primary w-full sm:w-auto sm:min-w-48"
               disabled={ocupado || !podeChamar}
               onClick={async () => {
                 setOcupado(true);
@@ -238,7 +238,8 @@ function Aberto({ eu, ctx, atendimento, quem, definir, recarregar }: {
   // A sessão mais recente do mesmo serviço, para lembrar o programa e a energia usados.
   const anterior = sessao ? ctx.historico.find((h) => h.tipo === "sessao" && h.servico === m.servico.nome) ?? null : null;
   const funcoes = eu.casa?.funcoes;
-  const mostraDocumentos = !!funcoes?.receitas || ctx.documentos.length > 0;
+  // Receitas, atestados e exames são da consulta; numa sessão de estética só aparecem se já existirem.
+  const mostraDocumentos = (!sessao && !!funcoes?.receitas) || ctx.documentos.length > 0;
 
   async function concluir() {
     if (notas.retornoInvalido) return setErro("Corrija o retorno antes de concluir: vai de 1 a 730 dias.");
@@ -298,13 +299,13 @@ function Aberto({ eu, ctx, atendimento, quem, definir, recarregar }: {
                   onGuardada={recarregar}
                 />
               )}
-              {editavel && <DitadoBossAI marcacao={m.id} c={consentimento} notas={notas} quem={pessoa} />}
+              {editavel && <DitadoBossAI marcacao={m.id} c={consentimento} notas={notas} quem={pessoa} pedirAqui={!!a.concluido_em} />}
               <RegistoSessao notas={notas} editavel={editavel} atendimento={a} anterior={anterior} />
               <Assinatura marcacao={m.id} atendimento={a} editavel={editavel} quem={pessoa} onAssinada={comAtendimento} />
             </>
           ) : (
             <>
-              {editavel && <DitadoBossAI marcacao={m.id} c={consentimento} notas={notas} quem={pessoa} />}
+              {editavel && <DitadoBossAI marcacao={m.id} c={consentimento} notas={notas} quem={pessoa} pedirAqui={!!a.concluido_em} />}
               <NotasConsulta notas={notas} editavel={editavel} atendimento={a} />
             </>
           )}
@@ -316,7 +317,7 @@ function Aberto({ eu, ctx, atendimento, quem, definir, recarregar }: {
               pessoa={ctx.pessoa.id}
               alergias={ctx.saude.alergias}
               documentos={ctx.documentos}
-              podeEmitir={!!funcoes?.receitas && editavel}
+              podeEmitir={!sessao && !!funcoes?.receitas && editavel}
               onMudar={(documentos) => definir({ ...ctx, documentos })}
             />
           )}

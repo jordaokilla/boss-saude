@@ -40,7 +40,6 @@ const diaMes = (iso: string) => new Intl.DateTimeFormat("pt-AO", { day: "2-digit
 /** Barras simples de uma medição, da visita mais antiga para a mais recente. Quem não vê ouve os valores. */
 function Barras({ titulo, pontos }: { titulo: string; pontos: Ponto[] }) {
   const valores = pontos.map((p) => p.valor);
-  const min = Math.min(...valores);
   const max = Math.max(...valores);
   const hojeDia = hoje();
   const lido = pontos.map((p) => `${p.texto} ${diaDe(p.feita_em) === hojeDia ? "hoje" : `em ${diaCurto(p.feita_em)}`}`).join(", ");
@@ -50,7 +49,7 @@ function Barras({ titulo, pontos }: { titulo: string; pontos: Ponto[] }) {
       <div role="img" aria-label={`${titulo}, da mais antiga para a mais recente: ${lido}.`} className={`mt-2 grid items-end gap-2 ${COLUNAS[pontos.length] ?? "grid-cols-6"}`}>
         {pontos.map((p, i) => {
           const ultimo = i === pontos.length - 1;
-          const altura = max === min ? 30 : 16 + Math.round(((p.valor - min) / (max - min)) * 28);
+          const altura = max <= 0 ? 30 : 12 + Math.round((p.valor / max) * 32);
           return (
             <div key={p.chave} className="flex min-w-0 flex-col items-center gap-1">
               <span className="text-xs font-bold">{p.texto}</span>

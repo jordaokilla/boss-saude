@@ -279,7 +279,7 @@ function ContaDaPessoa({ eu, pessoa }: { eu: Eu; pessoa: string }) {
                   <>
                     <p className="flex items-start gap-2 text-sm text-muted">
                       <ShieldCheck size={18} className="mt-0.5 shrink-0" aria-hidden />
-                      <span className="min-w-0 break-words"><strong className="text-ink">{seguro.nome}</strong> · {seguro.numero ? `cartão n.º ${seguro.numero}` : "sem número de cartão registado"}</span>
+                      <span className="min-w-0 break-words"><strong className="text-ink">{seguro.nome}</strong> · {seguro.numero ? <>cartão n.º <span className="whitespace-nowrap">{seguro.numero}</span></> : "sem número de cartão registado"}</span>
                     </p>
                     <div className="flex items-center gap-2">
                       <label className="text-sm font-semibold" htmlFor="ct-cobertura">O seguro cobre</label>

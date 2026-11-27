@@ -35,7 +35,7 @@ export function Pessoas({ eu }: { eu: Eu }) {
           </p>
         </div>
         {guiche && (
-          <button type="button" className="btn btn-strong w-full sm:w-auto" disabled={suspenso} onClick={() => setNova(true)}>
+          <button type="button" className="btn btn-primary w-full sm:w-auto" disabled={suspenso} onClick={() => setNova(true)}>
             <UserPlus size={18} aria-hidden />
             {p.novo}
           </button>

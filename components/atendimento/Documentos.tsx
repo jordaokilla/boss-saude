@@ -130,7 +130,7 @@ function Receita({ marcacao, pessoa, alergias, onEmitido, onFechar }: { marcacao
                 )}
               </div>
               {alergias.length > 0 && <p className="text-sm font-bold text-danger">Atenção: alergia registada a {alergias.join(", ")}.</p>}
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3">
                 <div>
                   <label className="field-label" htmlFor={`r-dose-${l.chave}`}>Dose</label>
                   <input id={`r-dose-${l.chave}`} className="field" maxLength={100} autoComplete="off" placeholder="1 comprimido de 500 mg" value={l.dose} onChange={(e) => mudar(l.chave, { dose: e.target.value })} />
@@ -419,7 +419,7 @@ export function BlocoDocumentos({ marcacao, pessoa, alergias, documentos, podeEm
         <div className="grid grid-cols-3 gap-2">
           <button type="button" className="btn btn-strong px-2 text-sm" onClick={() => setAberta("receita")}>Receita</button>
           <button type="button" className="btn btn-ghost px-2 text-sm" onClick={() => setAberta("atestado")}>Atestado</button>
-          <button type="button" className="btn btn-ghost px-2 text-sm" onClick={() => setAberta("exames")}>Pedido de exames</button>
+          <button type="button" className="btn btn-ghost px-2 text-sm" onClick={() => setAberta("exames")}>Exames</button>
         </div>
       ) : (
         <p className="text-sm text-muted">Os documentos emitem-se durante o atendimento ou nas 24 horas seguintes.</p>

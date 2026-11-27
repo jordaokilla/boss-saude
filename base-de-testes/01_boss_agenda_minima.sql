@@ -155,3 +155,40 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.teste_avisos() from public, anon;
 grant execute on function public.teste_avisos() to authenticated;
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- WhatsApp do BOSS, só o que os lembretes do BOSS Saúde consultam: os números ligados, as conversas (quem já
+-- escreveu, quando, e quem pediu para parar) e os limites de ritmo. No BOSS vêm de 20261107090000_whatsapp_agentes.sql
+-- e de 20270105090000_whatsapp_anti_bloqueio.sql.
+-- ---------------------------------------------------------------------------------------------------------------
+create table if not exists public.whatsapp_channels (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies (id) on delete cascade,
+  status text not null default 'pending',
+  phone text,
+  connected_at timestamptz
+);
+create table if not exists public.whatsapp_conversations (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.companies (id) on delete cascade,
+  channel_id uuid not null references public.whatsapp_channels (id) on delete cascade,
+  wa_jid text not null,
+  phone text,
+  opted_out boolean not null default false,
+  last_inbound_at timestamptz,
+  unique (channel_id, wa_jid)
+);
+alter table public.whatsapp_channels enable row level security;
+alter table public.whatsapp_conversations enable row level security;
+revoke all on table public.whatsapp_channels, public.whatsapp_conversations from anon, authenticated;
+
+create or replace function public._whatsapp_pacing_limits() returns jsonb
+language sql immutable set search_path = '' as $$
+  select '{
+    "notice": {"per_minute": 3, "per_hour": 40, "gap_seconds": 15, "jitter_seconds": 20},
+    "reply": {"per_minute": 20, "per_hour": 500},
+    "contact": {"unanswered_notice": 4, "unanswered_reply": 8, "agent_per_hour": 30},
+    "recent_days": 90
+  }'::jsonb
+$$;
+revoke all on function public._whatsapp_pacing_limits() from public, anon, authenticated;

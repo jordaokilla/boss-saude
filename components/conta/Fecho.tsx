@@ -41,7 +41,7 @@ function Numeros({ f, comSeguros, comPacotes }: { f: FechoDoDia; comSeguros: boo
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Numero rotulo="Recebido" valor={kz(f.recebido)} nota={f.facturas === 1 ? "1 factura" : `${f.facturas} facturas`} />
         {seguros && <Numero rotulo="Por cobrar ao seguro" valor={kz(f.seguro)} />}
-        <Numero rotulo="Por pagar" valor={kz(f.por_pagar.valor)} nota={f.por_pagar.quantas === 0 ? "Tudo o que foi atendido está pago" : f.por_pagar.quantas === 1 ? "1 atendimento por receber" : `${f.por_pagar.quantas} atendimentos por receber`} />
+        <Numero rotulo="Atendidos por pagar" valor={kz(f.por_pagar.valor)} nota={f.por_pagar.quantas === 0 ? "Tudo o que foi atendido está pago" : f.por_pagar.quantas === 1 ? "1 atendimento por receber" : `${f.por_pagar.quantas} atendimentos por receber`} />
         {pacotes && <Numero rotulo="Sessões pagas por fazer" valor={String(f.sessoes_por_fazer)} nota="Em pacotes já vendidos" />}
       </dl>
 

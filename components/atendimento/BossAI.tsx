@@ -4,7 +4,7 @@
 // ditadas só passam para os campos quando quem atende carrega em «Aceitar». A base recusa tudo sem a
 // autorização da pessoa, que se regista aqui ou no perfil dela.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, Sparkles, Square } from "lucide-react";
+import { ChevronDown, Mic, Sparkles, Square } from "lucide-react";
 import { api, ia, mensagem } from "@/lib/api";
 import { useDados } from "@/lib/aoVivo";
 import { diaCurto } from "@/lib/formato";
@@ -200,7 +200,14 @@ function useGravador(onPronta: (audio: Blob) => void) {
  * Ditar as notas: quem atende fala (ou escreve de seguida) e o BOSS AI arruma nos campos. O que ele propõe
  * fica à vista, campo a campo, e só passa para as notas com «Aceitar».
  */
-export function DitadoBossAI({ marcacao, c, notas, quem }: { marcacao: string; c: ConsentimentoIA; notas: Notas; quem: string }) {
+export function DitadoBossAI({ marcacao, c, notas, quem, pedirAqui = true }: {
+  marcacao: string;
+  c: ConsentimentoIA;
+  notas: Notas;
+  quem: string;
+  /** Falso quando o cartão do resumo já está no ecrã a pedir a autorização: não se pede duas vezes. */
+  pedirAqui?: boolean;
+}) {
   const [modo, setModo] = useState<"voz" | "texto">("voz");
   const [texto, setTexto] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -225,6 +232,7 @@ export function DitadoBossAI({ marcacao, c, notas, quem }: { marcacao: string; c
   const gravador = useGravador((audio) => void arrumar(() => ia.notasDeAudio(marcacao, audio)));
 
   if (!c.ligada || !c.dados) return null;
+  if (!c.dados.ia && !pedirAqui) return null;
 
   /** Junta o texto ao que já está escrito no campo (nunca apaga o que quem atende escreveu). */
   function aceitar(campos: CampoTexto[]) {
@@ -246,7 +254,7 @@ export function DitadoBossAI({ marcacao, c, notas, quem }: { marcacao: string; c
     <section className="card space-y-3 p-4" aria-labelledby="ia-ditado-titulo">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Titulo id="ia-ditado-titulo">Ditar as notas</Titulo>
-        {proposta && <span className="pill bg-accent-soft text-accent-text">Para confirmar</span>}
+        {proposta && porVer.length > 0 && <span className="pill bg-accent-soft text-accent-text">Para confirmar</span>}
       </div>
 
       {!c.dados.ia ? (
@@ -255,7 +263,7 @@ export function DitadoBossAI({ marcacao, c, notas, quem }: { marcacao: string; c
         <>
           {porVer.length === 0 ? (
             <p className="text-[15px] text-muted" role="status">
-              {Object.keys(proposta.campos).length === 0 ? "O BOSS AI não encontrou nada para pôr nas notas. Veja abaixo o que se percebeu." : "Está tudo visto. Confira as notas antes de concluir."}
+              {Object.keys(proposta.campos).length === 0 ? "O BOSS AI não encontrou nada para pôr nas notas. Veja abaixo o que se percebeu." : "Está tudo visto. O que aceitou já está nas notas, onde ainda o pode corrigir."}
             </p>
           ) : (
             <>
@@ -275,8 +283,11 @@ export function DitadoBossAI({ marcacao, c, notas, quem }: { marcacao: string; c
               </ul>
             </>
           )}
-          <details className="text-sm">
-            <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-muted">O que o BOSS AI percebeu</summary>
+          <details className="group text-sm">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 font-semibold text-muted [&::-webkit-details-marker]:hidden">
+              <ChevronDown size={16} aria-hidden className="shrink-0 transition group-open:rotate-180" />
+              O que o BOSS AI percebeu
+            </summary>
             <p className="mt-1 whitespace-pre-wrap text-muted">{proposta.transcricao}</p>
           </details>
           <div className="flex flex-wrap gap-2">
@@ -288,7 +299,7 @@ export function DitadoBossAI({ marcacao, c, notas, quem }: { marcacao: string; c
         <>
           <p className="text-[15px] text-muted">Fale como se ditasse a um colega. O BOSS AI passa a escrito e arruma nos campos; nada entra nas notas sem o seu «Aceitar».</p>
           {modo === "voz" ? (
-            <>
+            <div className="space-y-3">
               {gravador.aGravar ? (
                 <div className="flex flex-wrap items-center gap-3">
                   <button type="button" className="btn btn-danger flex-1 sm:flex-none" onClick={gravador.parar}>
@@ -307,11 +318,11 @@ export function DitadoBossAI({ marcacao, c, notas, quem }: { marcacao: string; c
               )}
               <Erro>{gravador.erro ?? erro}</Erro>
               {!gravador.aGravar && !ocupado && (
-                <button type="button" className="inline-flex min-h-11 items-center text-sm font-semibold text-muted underline underline-offset-4 hover:text-ink" onClick={() => setModo("texto")}>
+                <button type="button" className="flex min-h-11 items-center text-sm font-semibold text-muted underline underline-offset-4 hover:text-ink" onClick={() => setModo("texto")}>
                   Escrever em vez de ditar
                 </button>
               )}
-            </>
+            </div>
           ) : (
             <>
               <div>

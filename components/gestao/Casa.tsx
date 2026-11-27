@@ -141,7 +141,7 @@ function Funcoes({ casa }: { casa: DadosDaCasa }) {
                   </span>
                   <span className="mt-0.5 block text-sm text-muted">{FUNCAO[chave].texto}</span>
                 </span>
-                <Interruptor ligado={!!casa.funcoes[chave]} rotulo={FUNCAO[chave].nome} desligado={ocupado || emBreve} onMudar={(v) => mudar(chave, v)} />
+                <Interruptor ligado={!emBreve && !!casa.funcoes[chave]} rotulo={FUNCAO[chave].nome} desligado={ocupado || emBreve} onMudar={(v) => mudar(chave, v)} />
               </div>
               {onde === chave && <Erro>{erro}</Erro>}
             </li>

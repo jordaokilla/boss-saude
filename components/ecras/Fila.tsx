@@ -50,7 +50,7 @@ function Cartao({ m, seccao, eu, agora, ocupado, aChamar, aDevolver, erro, onCha
         <span className="min-w-0 flex-1">
           <span className="block font-display text-base leading-tight font-bold break-words">{m.pessoa.nome}</span>
           <span className="mt-0.5 block text-sm text-muted">{m.servico.nome}</span>
-          <span className="block text-sm text-muted">{m.profissional.nome}</span>
+          {eu.papel !== "profissional" && <span className="block text-sm text-muted">{m.profissional.nome}</span>}
         </span>
         {seccao !== "em_atendimento" && espera && (
           <span className={`flex shrink-0 items-center gap-1 pt-0.5 text-sm font-bold whitespace-nowrap ${urgente ? "text-danger" : ""}`}>
@@ -194,7 +194,8 @@ export function Fila({ eu }: { eu: Eu }) {
   const falhaSolta = falha && !todas.some((m) => m.id === falha.id) ? falha.texto : null;
 
   // Sem triagem na casa, a secção só aparece se ainda lá estiver alguém (a função foi desligada a meio do dia).
-  const comTriagem = eu.casa?.funcoes.triagem === true || fila.triagem.length > 0;
+  // Quem só atende (a sua fila) não precisa de uma coluna de triagem vazia.
+  const comTriagem = (eu.casa?.funcoes.triagem === true && eu.papel !== "profissional") || fila.triagem.length > 0;
   const seccoes: { chave: Seccao; titulo: string; vazio: string; lista: Marcacao[] }[] = [
     { chave: "triagem", titulo: "Aguardam a triagem", vazio: "Ninguém aguarda a triagem.", lista: fila.triagem },
     { chave: "espera", titulo: "À espera", vazio: "Ninguém à espera.", lista: fila.espera },

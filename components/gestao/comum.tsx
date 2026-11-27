@@ -22,8 +22,8 @@ export function Interruptor({ ligado, onMudar, rotulo, desligado = false }: { li
       onClick={() => onMudar(!ligado)}
       className="inline-flex h-11 w-14 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-50"
     >
-      <span aria-hidden className={`inline-flex h-7 w-12 items-center rounded-full border transition ${ligado ? "border-accent bg-accent" : "border-line bg-divider"}`}>
-        <span className={`inline-block h-5 w-5 rounded-full bg-surface shadow transition ${ligado ? "translate-x-6" : "translate-x-1"}`} />
+      <span aria-hidden className={`inline-flex h-7 w-12 items-center rounded-full border transition ${ligado ? "border-accent bg-accent" : "border-muted bg-divider"}`}>
+        <span className={`inline-block h-5 w-5 rounded-full shadow transition ${ligado ? "translate-x-6 bg-surface" : "translate-x-1 bg-muted"}`} />
       </span>
     </button>
   );

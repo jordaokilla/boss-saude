@@ -23,7 +23,7 @@ export function EtiquetaEstado({ estado }: { estado: EstadoMarcacao }) {
 /** Só aparece quando a prioridade não é a normal. */
 export function EtiquetaPrioridade({ prioridade }: { prioridade: Prioridade }) {
   if (prioridade === "normal") return null;
-  return <span className={`pill ${prioridade === "urgente" ? "bg-danger text-white" : "bg-danger-soft text-danger"}`}>{PRIORIDADE[prioridade]}</span>;
+  return <span className={`pill ${prioridade === "urgente" ? "bg-danger text-on-strong" : "bg-danger-soft text-danger"}`}>{PRIORIDADE[prioridade]}</span>;
 }
 
 export function EtiquetaPagamento({ pagamento }: { pagamento: EstadoPagamento }) {

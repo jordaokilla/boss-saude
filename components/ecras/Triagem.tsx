@@ -28,7 +28,7 @@ const SINAIS: { chave: Sinal; nome: string; unidade: string; opcional?: boolean 
 const PRIORIDADES: { valor: Prioridade; ligado: string; desligado: string }[] = [
   { valor: "normal", ligado: "border-strong bg-strong text-on-strong", desligado: "border-line bg-surface text-ink" },
   { valor: "prioritario", ligado: "border-accent bg-accent text-on-accent", desligado: "border-line bg-accent-soft text-accent-text" },
-  { valor: "urgente", ligado: "border-danger bg-danger text-white", desligado: "border-danger/40 bg-danger-soft text-danger" },
+  { valor: "urgente", ligado: "border-danger bg-danger text-on-strong", desligado: "border-danger/40 bg-danger-soft text-danger" },
 ];
 
 /** O número que está escrito num campo (com vírgula ou ponto), ou nulo. */

@@ -12,7 +12,7 @@ function Valor({ texto, className = "" }: { texto: string | null; className?: st
     <td className={`py-2 font-semibold whitespace-nowrap ${className}`}>
       {texto ?? (
         <>
-          <span className="text-muted" aria-hidden>—</span>
+          <span className="text-muted" aria-hidden>·</span>
           <span className="sr-only">não se mediu</span>
         </>
       )}

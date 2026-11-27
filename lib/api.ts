@@ -4,7 +4,7 @@ import { supabase, supabasePublico } from "./supabase";
 import type {
   Acesso, Agenda, AvaliacaoDados, Avaliacao, AvisoReceita, AvisosAvaliacao, Atendimento, Cliente, Consentimento, Conta, ContaCalculada, ContaDoDia, ContextoAtendimento,
   Documento, DocumentoImpressao, DocumentoPublico, DocumentoResumo, Eu, FechoDoDia, Ficha, Fila, Forma, Funcao, HorasLivres, Marcacao,
-  Medicamento, MembroEquipa, NotasDados, NotasIA, Pacote, Pagamento, Papel, Pessoa, PessoaDados, PessoaResumo, PorReceber, ProdutoBoss, Profissional,
+  Lembrete, Lembretes, Medicamento, MembroEquipa, NotasDados, NotasIA, Pacote, Pagamento, Papel, Pessoa, PessoaDados, PessoaResumo, PorReceber, ProdutoBoss, Profissional,
   Recibo, ResumoIA, Sala, Seguradora, Seguro, SeguroPorCobrar, Servico, TipoCasa, TipoDocumento, Triagem, TriagemDados, VezPublica,
 } from "./tipos";
 
@@ -115,6 +115,15 @@ export const api = {
   /** Acesso de urgência a uma pessoa que não é de quem chama: exige o motivo, vale uma hora e fica registado. */
   fichaUrgente: (pessoa: string, motivo: string) => rpc<Ficha>("ficha_urgente", { p_pessoa: pessoa, p_motivo: motivo }),
   acessos: (pessoa?: string | null, urgentes = false) => rpc<Acesso[]>("acessos", { p_pessoa: pessoa ?? null, p_urgentes: urgentes }),
+
+  // --- lembretes da véspera (envia sempre uma pessoa; a base guarda quem lembrou, quando e por onde)
+  /** Quem vem num dia e ainda não começou. Sem dia, é amanhã. */
+  lembretes: (dia?: string | null) => rpc<Lembretes>("lembretes", { p_dia: dia ?? null }),
+  /**
+   * Regista o lembrete. Pelo WhatsApp, a base confere primeiro as regras contra o bloqueio do número (quem já
+   * escreveu à casa, um por marcação, o ritmo) e recusa com a razão: só se abre o WhatsApp depois de ela aceitar.
+   */
+  lembreteRegistar: (marcacao: string, via: "whatsapp" | "telefone") => rpc<Lembrete>("lembrete_registar", { p_marcacao: marcacao, p_via: via }),
 
   // --- BOSS AI: a autorização da pessoa
   consentimento: (pessoa: string) => rpc<Consentimento>("consentimento", { p_pessoa: pessoa }),
