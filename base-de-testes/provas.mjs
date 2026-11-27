@@ -319,7 +319,9 @@ r = await recepcao.rpc("documentos", { p_pessoa: rui });
 ok(r.d?.length === 1 && r.d[0].tipo === "atestado", "a recepção vê que há um atestado para entregar");
 r = await recepcao.rpc("documento", { p_documento: atestado.id });
 ok(r.d?.casa?.nome === "Clínica Boa Saúde" && r.d.casa.nif === "5000000002" && r.d.pessoa.nome === "Rui Tomás" && r.d.documento.conteudo.dias === 2 && r.d.profissional.especialidade === "Pediatria", "e abre-o para imprimir, com o cabeçalho da casa", r);
-ok(!!(await dono.rpc("documento", { p_documento: atestado.id })).erro && !!(await enf.rpc("documento", { p_documento: atestado.id })).erro && !!(await medico.rpc("documento", { p_documento: atestado.id })).erro && !!(await outro.rpc("documento", { p_documento: atestado.id })).erro, "o gerente, a enfermagem, outro médico e outra empresa não abrem o documento");
+ok(!!(await enf.rpc("documento", { p_documento: atestado.id })).erro && !!(await medico.rpc("documento", { p_documento: atestado.id })).erro && !!(await outro.rpc("documento", { p_documento: atestado.id })).erro, "a enfermagem, outro médico e outra empresa não abrem o documento");
+r = await dono.rpc("documento", { p_documento: atestado.id });
+ok(r.d?.documento?.id === atestado.id && !!(await dono.rpc("ficha", { p_pessoa: r.d.pessoa.id })).erro, "quem gere abre o documento das últimas 48 horas, para o entregar ao balcão, mas continua sem ver a ficha", r);
 
 // --- concluir, emendar e anular
 r = await medica.rpc("atendimento_concluir", { p_marcacao: hR });
@@ -394,7 +396,11 @@ ok(/Primeira data possível/.test(r.erro ?? "") && r.erro.includes(daquiA(9).spl
 r = await marcar(recepcao, ana, sv.laser, estetica, daquiA(9), "10:00");
 const laserAna = r.d?.id;
 ok(r.d?.estado === "marcada", "nessa data já se marca (a medicação só avisa)", r);
-ok(/não permite/.test((await recepcao.rpc("remarcar", { p_marcacao: laserAna, p_dia: daquiA(3), p_inicio: "10:00" })).erro ?? ""), "e não se puxa a marcação para antes dessa data");
+// A hora tem de estar livre nesse dia (conforme o dia da semana, outras provas ocupam o aparelho às 10:00):
+// só assim a recusa é a da avaliação, e não a da agenda.
+const horaLivre = (await recepcao.rpc("horas_livres", { p_servico: sv.laser, p_dia: daquiA(3), p_profissional: null, p_ignorar: laserAna })).d?.[0]?.horas?.[0] ?? "10:00";
+r = await recepcao.rpc("remarcar", { p_marcacao: laserAna, p_dia: daquiA(3), p_inicio: horaLivre });
+ok(/não permite/.test(r.erro ?? ""), "e não se puxa a marcação para antes dessa data", r);
 await estetica.rpc("avaliacao_guardar", { p_pessoa: ana, p: { respostas: { gravidez: true } } });
 ok(/Fale com a profissional/.test((await marcar(recepcao, ana, sv.laser, estetica, daquiA(30), "10:00")).erro ?? "") && (await estetica.rpc("ficha", { p_pessoa: ana })).d?.saude?.gravida === true, "com gravidez, o laser fica impedido sem data; a recepção só fica a saber que tem de falar com a profissional");
 ok(!(await marcar(recepcao, ana, sv.limpeza, estetica, daquiA(30), "10:00")).erro, "a limpeza de pele, que não tem essa regra, marca-se à vontade");
