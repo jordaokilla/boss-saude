@@ -19,3 +19,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Português de Angola formal, com palavras simples. A casa pode ser clínica, estética ou as duas
   (`eu.casa.tipo`); as funções ligadas estão em `eu.casa.funcoes`.
 - As provas da base correm em `base-de-testes/provas.mjs`, contra a base de testes.
+
+## Produção
+
+- A aplicação está em `https://saude.boss.ao` (projecto Vercel `boss-saude`, ramo `main`; as variáveis `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` de produção apontam para a base do BOSS; sem elas, e nas pré-visualizações, a aplicação liga-se à base de testes).
+- A base do BOSS recebe as migrações `*_saude*.sql` do repositório `appbossao` pela mesma ordem dos ficheiros. Depois de as aplicar, confere-se com `base-de-testes/conferir_funcoes.py` (as funções, ao carácter) e compara-se a estrutura do esquema `saude` com a da base de testes.
+- Um módulo novo ou com outro nome publica-se primeiro no ecrã do BOSS (Lovable) e só depois na base: o separador Configurações › Módulos antigo parte-se com um módulo que não conhece.
+- A demonstração para os comerciais é a empresa «Clínica Vida (Demonstração)», criada por `producao/01_demonstracao.sql`. Contas (pelo nome de utilizador): `saude.dono`, `saude.recepcao`, `saude.enfermagem`, `saude.medico`, `saude.medica` e `saude.estetica`, com a mesma senha da demonstração do restaurante (só o hash fica guardado, em `saude.demo`). Repõe-se sozinha de 30 em 30 minutos quando ninguém está a mexer, e quem gere pode repô-la em Gestão › Casa.
