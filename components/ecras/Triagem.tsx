@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ArrowLeft } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
 import { useDados } from "@/lib/aoVivo";
@@ -62,6 +62,12 @@ function Formulario({ marcacao, inicial, anteriores, quem }: { marcacao: Marcaca
   const [notas, setNotas] = useState(inicial?.notas ?? "");
   const [prioridade, setPrioridade] = useState<Prioridade>(marcacao.prioridade);
   const [ocupado, setOcupado] = useState(false);
+  // A aplicação guarda este ecrã em memória quando se navega para outro, e este efeito volta a correr no regresso:
+  // larga o que ficou «a decorrer» antes de sair, senão os botões ficavam desligados e o clique não fazia nada.
+  useEffect(() => {
+    const t = setTimeout(() => setOcupado(false), 0);
+    return () => clearTimeout(t);
+  }, []);
   const [erro, setErro] = useState<string | null>(null);
 
   const altura = ler(sinais.altura);

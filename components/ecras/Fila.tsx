@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Clock, DoorOpen, QrCode } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
 import { useAgora, useAoVivo, useDados } from "@/lib/aoVivo";
@@ -157,6 +157,15 @@ export function Fila({ eu }: { eu: Eu }) {
   const [aDevolver, setADevolver] = useState<string | null>(null);
   const [falha, setFalha] = useState<{ id: string; texto: string } | null>(null);
   const [aVer, setAVer] = useState<string | null>(null);
+  // A aplicação guarda este ecrã em memória quando se navega para outro, e este efeito volta a correr no regresso:
+  // larga o que ficou «a decorrer» antes de sair, senão os botões ficavam desligados e o clique não fazia nada.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setAChamar(null);
+      setADevolver(null);
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
 
   if (!fila && !erro) return <Carregar />;
   if (!fila) return <ErroDeCarga erro={erro ?? "Não foi possível carregar a fila."} onTentar={recarregar} />;
