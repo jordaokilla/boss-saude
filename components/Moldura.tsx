@@ -3,8 +3,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { LogOut } from "lucide-react";
-import { BASE_DE_TESTES, PLANOS_DO_BOSS } from "@/lib/config";
+import { LayoutGrid, LogOut } from "lucide-react";
+import { BASE_DE_TESTES, PLANOS_DO_BOSS, PAINEL_DO_BOSS } from "@/lib/config";
 import { PAPEL } from "@/lib/formato";
 import { useSessao } from "@/lib/sessao";
 import type { Eu, Papel } from "@/lib/tipos";
@@ -175,10 +175,16 @@ export function Moldura({ papeis, soQuemAtende = false, children }: { papeis: Pa
               <span className="block truncate text-xs leading-tight text-muted">{eu.nome} · {papelDe(eu)}</span>
             </span>
           </Link>
-          <button type="button" onClick={sair} className="btn btn-ghost btn-sm min-h-11 min-w-11 shrink-0" aria-label="Sair da conta">
-            <LogOut size={15} aria-hidden />
-            <span className="hidden sm:inline">Sair</span>
-          </button>
+          <span className="flex shrink-0 items-center gap-1">
+            <a href={PAINEL_DO_BOSS} className="btn btn-ghost btn-sm min-h-11 min-w-11 shrink-0" aria-label="Ir para o BOSS">
+              <LayoutGrid size={15} aria-hidden />
+              <span className="hidden sm:inline">BOSS</span>
+            </a>
+            <button type="button" onClick={sair} className="btn btn-ghost btn-sm min-h-11 min-w-11 shrink-0" aria-label="Sair da conta">
+              <LogOut size={15} aria-hidden />
+              <span className="hidden sm:inline">Sair</span>
+            </button>
+          </span>
         </div>
         <Navegacao eu={eu} />
       </header>
