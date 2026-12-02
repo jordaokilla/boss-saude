@@ -28,3 +28,18 @@ export function enderecoPublico(caminho: string): string {
   const base = ENDERECO_PUBLICO ?? (typeof window !== "undefined" ? window.location.origin : "");
   return `${base}${caminho}`;
 }
+
+/**
+ * Progressier (notificações push e instalação da aplicação). Vazio = a aplicação usa o manifesto e o service worker
+ * próprios (`/manifest.webmanifest`, `/progressier.js`). Com o código da aplicação «Boss Saúde» no Progressier
+ * (variável NEXT_PUBLIC_PROGRESSIER_ID na Vercel: safKe1tL8pUdtGsiLIk7), o manifesto e o script passam a ser os dele —
+ * só pode haver um manifesto — e o service worker importa o dele. Cada módulo tem a sua aplicação no Progressier.
+ */
+export const PROGRESSIER_ID = process.env.NEXT_PUBLIC_PROGRESSIER_ID?.trim() || null;
+export const PROGRESSIER = PROGRESSIER_ID
+  ? {
+      manifesto: `https://progressier.app/${PROGRESSIER_ID}/progressier.json`,
+      script: `https://progressier.app/${PROGRESSIER_ID}/script.js`,
+      sw: `https://progressier.app/${PROGRESSIER_ID}/sw.js`,
+    }
+  : null;
