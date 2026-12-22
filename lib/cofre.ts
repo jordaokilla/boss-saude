@@ -13,9 +13,12 @@
  *    pessoa não se perder.
  *  - Ao sair da conta, sai tudo (as cópias, os envios e as chaves), com as outras cópias do âmbito (`apagarCopias`).
  *
- * Limite honesto: a chave vive no mesmo aparelho. Protege contra quem copie os ficheiros guardados pelo navegador
- * noutro computador e contra outra conta no mesmo aparelho; não protege contra quem use este aparelho com a sessão
- * aberta. Sem WebCrypto (página sem https ou navegador muito antigo), nada de saúde se guarda.
+ * Limite honesto: a chave vive no mesmo aparelho, guardada pelo navegador no perfil (não em hardware). «Não
+ * exportável» só impede o código da página de a ler. Protege contra outra conta BOSS no mesmo aparelho, contra
+ * ler os dados guardados a olho e limita-os ao dia; NÃO protege contra quem copie o perfil inteiro do navegador
+ * (a chave vai junto) nem contra quem use o aparelho com a sessão aberta. O que reduz esse risco: disco do aparelho
+ * cifrado (vem ligado nos telemóveis com código; no Windows, BitLocker), ecrã bloqueado com código e sair da conta
+ * no fim do turno. Sem WebCrypto (página sem https ou navegador muito antigo), nada de saúde se guarda.
  */
 import { hoje } from "./formato";
 import { apagar, escrever, ler, todos } from "./sem-rede/armazem";
