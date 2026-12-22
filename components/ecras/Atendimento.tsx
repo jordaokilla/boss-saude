@@ -1,9 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, TriangleAlert } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
+import { actualizarCopiaAtendimento, atendimentoComCopia } from "@/lib/semRede";
+import { useLigacao } from "@/lib/sem-rede/react";
+import { AvisoCopia } from "@/components/FaixaSemRede";
 import { useAoVivo, useDados } from "@/lib/aoVivo";
 import { ESTADO, diaCurto, hoje, hora, idade, quemEAtendido } from "@/lib/formato";
 import type { Atendimento as AtendimentoT, ContextoAtendimento, Eu } from "@/lib/tipos";
@@ -116,6 +119,7 @@ function PorChamar({ eu, ctx, quem, onChamada }: { eu: Eu; ctx: ContextoAtendime
   const [dia] = useState(hoje);
   const m = ctx.marcacao;
   const pessoa = aPessoa(quem, ctx.pessoa.sexo);
+  const ligado = useLigacao();
   // O resumo do BOSS AI é só de quem vai atender esta marcação (a base recusa aos outros).
   const consentimento = useConsentimento(ctx.pessoa.id, eu.casa?.funcoes.ia === true && m.profissional.user_id === eu.user_id);
   const podeChamar = m.dia === dia && (m.estado === "espera" || m.estado === "chegou");
@@ -135,6 +139,7 @@ function PorChamar({ eu, ctx, quem, onChamada }: { eu: Eu; ctx: ContextoAtendime
           <section className="card space-y-3 p-5" aria-labelledby="chamar-titulo">
             <h2 id="chamar-titulo" className="h-title">{podeChamar ? `Ainda não chamou ${pessoa}` : "Este atendimento ainda não começou"}</h2>
             <p className="text-[15px] text-muted">{texto}</p>
+            {!ligado && podeChamar && <p className="text-sm font-medium">Sem internet: chamar espera pela ligação.</p>}
             {podeChamar && m.estado === "chegou" && eu.casa?.funcoes.triagem && !ctx.triagem && (
               <p className="rounded-xl bg-accent-soft px-4 py-3 text-sm font-medium text-accent-text">Ainda não passou pela triagem.</p>
             )}
@@ -142,7 +147,7 @@ function PorChamar({ eu, ctx, quem, onChamada }: { eu: Eu; ctx: ContextoAtendime
             <button
               type="button"
               className="btn btn-primary w-full sm:w-auto sm:min-w-48"
-              disabled={ocupado || !podeChamar}
+              disabled={ocupado || !podeChamar || !ligado}
               onClick={async () => {
                 setOcupado(true);
                 setErro(null);
@@ -231,7 +236,8 @@ function Aberto({ eu, ctx, atendimento, quem, definir, recarregar }: {
       concluido_em: novo.concluido_em ?? a.concluido_em,
       emendas: novo.emendas.length >= a.emendas.length ? novo.emendas : a.emendas,
     });
-  const notas = useNotas(m.id, a, editavel && !aConcluir, comNotas);
+  const notas = useNotas(m.id, a, editavel && !aConcluir, comNotas, m);
+  const ligado = useLigacao();
   const pessoa = aPessoa(quem, ctx.pessoa.sexo);
   const consentimento = useConsentimento(ctx.pessoa.id, eu.casa?.funcoes.ia === true && m.profissional.user_id === eu.user_id);
 
@@ -341,9 +347,10 @@ function Aberto({ eu, ctx, atendimento, quem, definir, recarregar }: {
         ) : (
           <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
             <Link href="/fila" className="btn btn-ghost">Voltar à fila</Link>
-            <button type="button" className="btn btn-strong sm:min-w-52" disabled={aConcluir} onClick={concluir}>
+            <button type="button" className="btn btn-strong sm:min-w-52" disabled={aConcluir || !ligado} onClick={concluir}>
               {aConcluir ? "A concluir…" : "Concluir"}
             </button>
+            {!ligado && <p className="col-span-2 text-xs text-muted sm:hidden">Concluir espera pela ligação. As notas continuam a guardar-se neste aparelho.</p>}
           </div>
         )}
       </div>
@@ -352,7 +359,15 @@ function Aberto({ eu, ctx, atendimento, quem, definir, recarregar }: {
 }
 
 function AtendimentoDe({ id, eu }: { id: string; eu: Eu }) {
-  const { dados, erro, recarregar, definir } = useDados(() => api.atendimento(id), id);
+  const lido = useDados(() => atendimentoComCopia(id), id);
+  const { erro, recarregar } = lido;
+  const dados = lido.dados?.dados ?? null;
+  const copiaEm = lido.dados?.copiaEm ?? null;
+  const definir = (c: ContextoAtendimento) => lido.definir({ dados: c, copiaEm });
+  // Com ligação, a cópia cifrada do dia acompanha o que se guarda (para abrir igual se a internet cair).
+  useEffect(() => {
+    if (dados && copiaEm === null) actualizarCopiaAtendimento(dados);
+  }, [dados, copiaEm]);
   // Enquanto a pessoa não é chamada, a triagem pode chegar entretanto: o ecrã acompanha a fila.
   useAoVivo(dados && !dados.atendimento ? eu.company_id : null, recarregar);
 
@@ -366,8 +381,9 @@ function AtendimentoDe({ id, eu }: { id: string; eu: Eu }) {
     );
   }
   const quem = quemEAtendido(eu.casa?.tipo, dados.marcacao.servico.area);
-  if (!dados.atendimento) return <PorChamar eu={eu} ctx={dados} quem={quem} onChamada={definir} />;
-  return <Aberto key={dados.atendimento.id} eu={eu} ctx={dados} atendimento={dados.atendimento} quem={quem} definir={definir} recarregar={recarregar} />;
+  const aviso = copiaEm ? <div className="mb-4"><AvisoCopia em={copiaEm} saude /></div> : null;
+  if (!dados.atendimento) return <>{aviso}<PorChamar eu={eu} ctx={dados} quem={quem} onChamada={definir} /></>;
+  return <>{aviso}<Aberto key={dados.atendimento.id} eu={eu} ctx={dados} atendimento={dados.atendimento} quem={quem} definir={definir} recarregar={recarregar} /></>;
 }
 
 /** A consulta (saúde) ou a sessão (estética) de quem atende. Abre com `?m=<marcação>`. */

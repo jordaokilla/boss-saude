@@ -2,16 +2,24 @@
 // As notas de um atendimento (consulta ou sessão) que se guardam sozinhas: quem atende escreve e, pouco depois
 // de parar, só os campos que mudaram seguem para a base.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, mensagem } from "@/lib/api";
+import { api, eFalhaDeRede, mensagem } from "@/lib/api";
 import { hora } from "@/lib/formato";
-import type { Atendimento, NotasDados } from "@/lib/tipos";
+import { notasPorEnviar, notasSemRede } from "@/lib/semRede";
+import { estaLigado } from "@/lib/sem-rede/ligacao";
+import type { Atendimento, Marcacao, NotasDados } from "@/lib/tipos";
 
 export type CampoTexto = "queixa" | "observacao" | "diagnostico" | "plano" | "zona" | "programa" | "energia" | "produto" | "reaccao";
 
 /** O que está escrito no ecrã. O retorno fica em texto enquanto se escreve. */
 export type Valores = Record<CampoTexto, string> & { sem_alteracoes: boolean; retorno: string };
 
-export type EstadoDaGuarda = { fase: "parado" } | { fase: "a_guardar" } | { fase: "guardado"; as: string } | { fase: "erro"; erro: string };
+export type EstadoDaGuarda =
+  | { fase: "parado" }
+  | { fase: "a_guardar" }
+  | { fase: "guardado"; as: string }
+  /** Sem internet: cifrado neste aparelho, segue quando a ligação voltar. */
+  | { fase: "no_aparelho"; as: string }
+  | { fase: "erro"; erro: string };
 
 const TEXTOS: CampoTexto[] = ["queixa", "observacao", "diagnostico", "plano", "zona", "programa", "energia", "produto", "reaccao"];
 
@@ -58,8 +66,9 @@ function assentar(g: Valores, d: NotasDados): Valores {
 /**
  * `activo`: as notas ainda se podem mudar e não há outra acção a levá-las (concluir).
  * `onGuardado` recebe o atendimento como a base o deixou.
+ * `m`: a marcação, para as notas escritas sem internet (ficam cifradas no aparelho e seguem pela fila).
  */
-export function useNotas(marcacao: string, inicial: Atendimento, activo: boolean, onGuardado: (a: Atendimento) => void) {
+export function useNotas(marcacao: string, inicial: Atendimento, activo: boolean, onGuardado: (a: Atendimento) => void, m?: Marcacao) {
   const [valores, setValores] = useState<Valores>(() => valoresDe(inicial));
   const [guardados, setGuardados] = useState<Valores>(() => valoresDe(inicial));
   const [estado, setEstado] = useState<EstadoDaGuarda>({ fase: "parado" });
@@ -69,9 +78,9 @@ export function useNotas(marcacao: string, inicial: Atendimento, activo: boolean
   const haPendentes = chave !== "{}";
 
   // O mais recente, para o temporizador e para a saída do ecrã.
-  const actual = useRef({ valores, guardados, activo, onGuardado });
+  const actual = useRef({ valores, guardados, activo, onGuardado, m });
   useEffect(() => {
-    actual.current = { valores, guardados, activo, onGuardado };
+    actual.current = { valores, guardados, activo, onGuardado, m };
   });
   // Um pedido de cada vez, para o mais recente nunca chegar à base antes do anterior.
   const fila = useRef<Promise<void>>(Promise.resolve());
@@ -82,10 +91,29 @@ export function useNotas(marcacao: string, inicial: Atendimento, activo: boolean
       const d = diferenca(agora.valores, agora.guardados);
       if (!agora.activo || Object.keys(d).length === 0) return;
       setEstado({ fase: "a_guardar" });
-      try {
-        const novo = await api.atendimentoGuardar(marcacao, d);
+      const assente = () => {
         actual.current = { ...actual.current, guardados: assentar(actual.current.guardados, d) };
         setGuardados((g) => assentar(g, d));
+      };
+      // Sem internet, ou com notas desta marcação ainda por enviar (as novas vão atrás delas): pela fila, cifradas.
+      const pelaFila = async () => {
+        const mm = actual.current.m;
+        if (!mm) throw new Error(mensagem(new Error("fetch")));
+        const { resposta } = await notasSemRede(mm, d);
+        if (resposta?.estado === "recusado") throw new Error(resposta.mensagem ?? "O BOSS recusou estas notas.");
+        assente();
+        setEstado({ fase: resposta ? "guardado" : "no_aparelho", as: hora(new Date().toISOString()) });
+      };
+      try {
+        if (!estaLigado() || notasPorEnviar(marcacao)) return await pelaFila();
+        let novo: Atendimento;
+        try {
+          novo = await api.atendimentoGuardar(marcacao, d);
+        } catch (err) {
+          if (!eFalhaDeRede(err)) throw err;
+          return await pelaFila();
+        }
+        assente();
         setEstado({ fase: "guardado", as: hora(new Date().toISOString()) });
         actual.current.onGuardado(novo);
       } catch (err) {

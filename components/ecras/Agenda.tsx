@@ -3,11 +3,14 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import { MessageCircle, Plus } from "lucide-react";
 import { api } from "@/lib/api";
+import { useLigacao } from "@/lib/sem-rede/react";
+import { agendaComCopia } from "@/lib/semRede";
 import { useAgora, useAoVivo, useDados } from "@/lib/aoVivo";
 import { diaLongo, ha, hoje, somarDias } from "@/lib/formato";
 import type { Agenda as AgendaT, Eu, Marcacao, Profissional } from "@/lib/tipos";
 import { Carregar, Erro, ErroDeCarga, Moldura } from "@/components/Moldura";
 import { Folha } from "@/components/Folha";
+import { AvisoCopia } from "@/components/FaixaSemRede";
 import { EtiquetaEstado, EtiquetaPagamento, EtiquetaPrioridade, Senha } from "@/components/Etiquetas";
 import { diaRelativo, diaValido, EscolherDia, useDadosPorChave } from "@/components/agenda/comum";
 import { Detalhe } from "@/components/agenda/Detalhe";
@@ -107,7 +110,13 @@ export function Agenda({ eu }: { eu: Eu }) {
 
   const profissionais = useDados<Profissional[]>(() => (soAMinha ? Promise.resolve([]) : api.profissionais()));
   const chave = `${dia}|${prof ?? ""}`;
-  const { dados, anterior, erro, recarregar } = useDadosPorChave<AgendaT>(chave, () => api.agenda(dia, prof));
+  // Sem internet, a agenda de hoje vem da cópia guardada neste aparelho (sem telefones nem notas).
+  const carga = useDadosPorChave(chave, () => agendaComCopia(dia, prof));
+  const { erro, recarregar } = carga;
+  const dados = carga.dados?.dados ?? null;
+  const copiaEm = carga.dados?.copiaEm ?? null;
+  const anterior = carga.anterior ? { chave: carga.anterior.chave, dados: carga.anterior.dados.dados } : null;
+  const ligado = useLigacao();
   // Os lembretes (só a recepção e quem gere): por omissão os de amanhã; o botão mostra quantos faltam.
   const [aLembrar, setALembrar] = useState(false);
   const [diaLembretes, setDiaLembretes] = useState(() => somarDias(hj, 1));
@@ -163,14 +172,14 @@ export function Agenda({ eu }: { eu: Eu }) {
         {(podeMarcar || guiche) && (
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
             {guiche && (
-              <button type="button" className="btn btn-ghost flex-1 whitespace-nowrap sm:flex-none" aria-haspopup="dialog" onClick={() => setALembrar(true)}>
+              <button type="button" className="btn btn-ghost flex-1 whitespace-nowrap sm:flex-none" aria-haspopup="dialog" disabled={!ligado} onClick={() => setALembrar(true)}>
                 <MessageCircle size={18} aria-hidden />
                 Lembretes
                 {faltaLembrar > 0 && <span className="pill bg-accent-soft text-accent-text"><span className="sr-only">Falta lembrar </span>{faltaLembrar}</span>}
               </button>
             )}
             {podeMarcar && (
-              <button type="button" className="btn btn-primary flex-1 whitespace-nowrap sm:flex-none" disabled={suspenso} onClick={() => setAMarcar({ pessoa: null, dia: null })}>
+              <button type="button" className="btn btn-primary flex-1 whitespace-nowrap sm:flex-none" disabled={suspenso || !ligado} onClick={() => setAMarcar({ pessoa: null, dia: null })}>
                 <Plus size={18} aria-hidden />
                 Marcar
               </button>
@@ -199,6 +208,7 @@ export function Agenda({ eu }: { eu: Eu }) {
       ) : (
         <>
           {erro && <Erro>{erro}</Erro>}
+          <AvisoCopia em={copiaEm} />
           {marcacoes.length > 0 && <Resumo marcacoes={marcacoes} />}
           {marcacoes.length === 0 ? (
             <div className="card p-6 text-center">

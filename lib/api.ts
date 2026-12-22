@@ -1,6 +1,7 @@
 "use client";
 import { BASE_DE_TESTES } from "./config";
 import { supabase, supabasePublico } from "./supabase";
+import { marcarLigado, marcarSemRede } from "./sem-rede/ligacao";
 import type {
   Acesso, Agenda, AvaliacaoDados, Avaliacao, AvisoReceita, AvisosAvaliacao, Atendimento, Cliente, Consentimento, Conta, ContaCalculada, ContaDoDia, ContextoAtendimento,
   Documento, DocumentoImpressao, DocumentoPublico, DocumentoResumo, Eu, FechoDoDia, Ficha, Fila, Forma, Funcao, HorasLivres, Marcacao,
@@ -8,17 +9,42 @@ import type {
   Recibo, ResumoIA, Sala, Seguradora, Seguro, SeguroPorCobrar, Servico, TipoCasa, TipoDocumento, Triagem, TriagemDados, VezPublica,
 } from "./tipos";
 
+export type AbrirTriagem = { marcacao: Marcacao; alertas: import("./tipos").Alertas; triagem: Triagem | null; sinais: Triagem[] };
+export type CopiaSemRede = { dia: string; triagens: AbrirTriagem[]; atendimentos: ContextoAtendimento[] };
+export type RespostaSemRede = { envio: string; estado: "feito" | "ultrapassado" | "recusado"; mensagem: string | null; repetido: boolean };
+
+export const SEM_LIGACAO = "Sem ligação ao servidor. Verifique a internet e tente de novo.";
+
 /** Mensagem para a pessoa: a da base (já em português) ou uma genérica quando a falha é de rede. */
 export function mensagem(err: unknown): string {
   const m = err && typeof err === "object" && "message" in err ? String((err as { message: unknown }).message) : "";
-  if (!m || /fetch|network|Failed to|Load failed/i.test(m)) return "Sem ligação ao servidor. Verifique a internet e tente de novo.";
+  if (!m || /fetch|network|Failed to|Load failed/i.test(m)) return SEM_LIGACAO;
   if (/JWT|token/i.test(m)) return "A sessão terminou. Entre de novo.";
   return m;
 }
 
+/** A falha é de rede (sem internet, servidor fora de alcance), e não uma resposta da base. */
+export function eFalhaDeRede(err: unknown): boolean {
+  const m = err && typeof err === "object" && "message" in err ? String((err as { message: unknown }).message) : String(err ?? "");
+  return !m || m === SEM_LIGACAO || /fetch|network|Failed to|Load failed/i.test(m);
+}
+
 async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase().schema("saude").rpc(fn, args);
-  if (error) throw new Error(mensagem(error));
+  let resposta;
+  try {
+    resposta = await supabase().schema("saude").rpc(fn, args);
+  } catch (err) {
+    marcarSemRede();
+    throw new Error(mensagem(err));
+  }
+  const { data, error } = resposta;
+  if (error) {
+    const m = mensagem(error);
+    if (m === SEM_LIGACAO) marcarSemRede();
+    else marcarLigado();
+    throw new Error(m);
+  }
+  marcarLigado();
   return data as T;
 }
 
@@ -91,11 +117,19 @@ export const api = {
 
   // --- fila e triagem
   fila: () => rpc<Fila>("fila"),
-  triagemAbrir: (marcacao: string) => rpc<{ marcacao: Marcacao; alertas: import("./tipos").Alertas; triagem: Triagem | null; sinais: Triagem[] }>("triagem_abrir", { p_marcacao: marcacao }),
+  triagemAbrir: (marcacao: string) => rpc<AbrirTriagem>("triagem_abrir", { p_marcacao: marcacao }),
   /** Guarda a triagem inteira (o que não for enviado fica vazio) e põe a pessoa na fila. */
   triagemGuardar: (marcacao: string, d: TriagemDados) => rpc<{ marcacao: Marcacao; triagem: Triagem }>("triagem_guardar", { p_marcacao: marcacao, p: d }),
   /** A triagem foi aberta por engano: a pessoa volta a aguardar a triagem. */
   triagemLargar: (marcacao: string) => rpc<Marcacao>("triagem_largar", { p_marcacao: marcacao }),
+
+  // --- sem internet (lib/semRede.ts): a cópia do dia e o que se fez sem ligação
+  /** Triagens e atendimentos de hoje que quem pede pode ver, para guardar cifrados no aparelho. Não muda nada. */
+  copiaSemRede: () => rpc<CopiaSemRede>("copia_sem_rede"),
+  triagemSemRede: (envio: string, marcacao: string, d: TriagemDados, feitaEm: string, aparelho: string | null) =>
+    rpc<RespostaSemRede>("triagem_sem_rede", { p_envio: envio, p_marcacao: marcacao, p: d, p_feita_em: feitaEm, p_aparelho: aparelho }),
+  notasSemRede: (envio: string, marcacao: string, d: NotasDados, feitaEm: string, aparelho: string | null) =>
+    rpc<RespostaSemRede>("notas_sem_rede", { p_envio: envio, p_marcacao: marcacao, p: d, p_feita_em: feitaEm, p_aparelho: aparelho }),
 
   // --- atendimento (consulta ou sessão)
   chamar: (marcacao: string) => rpc<ContextoAtendimento>("chamar", { p_marcacao: marcacao }),

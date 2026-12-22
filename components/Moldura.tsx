@@ -7,6 +7,7 @@ import { LayoutGrid, LogOut } from "lucide-react";
 import { BotaoTema } from "@/components/Tema";
 import { BASE_DE_TESTES, PLANOS_DO_BOSS, PAINEL_DO_BOSS } from "@/lib/config";
 import { PAPEL } from "@/lib/formato";
+import { FaixaSemRede } from "./FaixaSemRede";
 import { useSessao } from "@/lib/sessao";
 import type { Eu, Papel } from "@/lib/tipos";
 
@@ -170,7 +171,7 @@ export function Moldura({ papeis, soQuemAtende = false, children }: { papeis: Pa
       <header className="sticky top-0 z-30 border-b border-line bg-surface print:hidden">
         <div className="container-x flex h-14 items-center justify-between gap-3">
           <Link href={inicioDe(eu)} className="flex min-h-11 min-w-0 items-center gap-2.5">
-            <Image src="/boss.png" alt="BOSS" width={96} height={96} className="h-8 w-8 rounded-lg" />
+            <Image src="/boss.png" alt="BOSS" width={96} height={96} className="h-8 w-8 rounded-lg" unoptimized />
             <span className="min-w-0">
               <span className="block truncate font-display text-[15px] leading-tight font-bold">{eu.casa?.nome ?? "BOSS Saúde"}</span>
               <span className="block truncate text-xs leading-tight text-muted">{eu.nome} · {papelDe(eu)}</span>
@@ -190,6 +191,7 @@ export function Moldura({ papeis, soQuemAtende = false, children }: { papeis: Pa
         </div>
         <Navegacao eu={eu} />
       </header>
+      <FaixaSemRede />
       {eu.modulo === "suspenso" && (
         <div className="border-b border-line bg-danger-soft print:hidden" role="status">
           <p className="container-x py-2.5 text-sm font-medium text-danger">
