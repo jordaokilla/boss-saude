@@ -1,6 +1,7 @@
 "use client";
 import { BASE_DE_TESTES } from "./config";
 import { supabase, supabasePublico } from "./supabase";
+import { marcarLigado, marcarSemRede } from "./sem-rede/ligacao";
 import type {
   Acesso, Agenda, AvaliacaoDados, Avaliacao, AvisoReceita, AvisosAvaliacao, Atendimento, Cliente, Consentimento, Conta, ContaCalculada, ContaDoDia, ContextoAtendimento,
   Documento, DocumentoImpressao, DocumentoPublico, DocumentoResumo, Eu, FechoDoDia, Ficha, Fila, Forma, Funcao, HorasLivres, Marcacao,
@@ -8,17 +9,38 @@ import type {
   Recibo, ResumoIA, Sala, Seguradora, Seguro, SeguroPorCobrar, Servico, TipoCasa, TipoDocumento, Triagem, TriagemDados, VezPublica,
 } from "./tipos";
 
+export const SEM_LIGACAO = "Sem ligação ao servidor. Verifique a internet e tente de novo.";
+
 /** Mensagem para a pessoa: a da base (já em português) ou uma genérica quando a falha é de rede. */
 export function mensagem(err: unknown): string {
   const m = err && typeof err === "object" && "message" in err ? String((err as { message: unknown }).message) : "";
-  if (!m || /fetch|network|Failed to|Load failed/i.test(m)) return "Sem ligação ao servidor. Verifique a internet e tente de novo.";
+  if (!m || /fetch|network|Failed to|Load failed/i.test(m)) return SEM_LIGACAO;
   if (/JWT|token/i.test(m)) return "A sessão terminou. Entre de novo.";
   return m;
 }
 
+/** A falha é de rede (sem internet, servidor fora de alcance), e não uma resposta da base. */
+export function eFalhaDeRede(err: unknown): boolean {
+  const m = err && typeof err === "object" && "message" in err ? String((err as { message: unknown }).message) : String(err ?? "");
+  return !m || m === SEM_LIGACAO || /fetch|network|Failed to|Load failed/i.test(m);
+}
+
 async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase().schema("saude").rpc(fn, args);
-  if (error) throw new Error(mensagem(error));
+  let resposta;
+  try {
+    resposta = await supabase().schema("saude").rpc(fn, args);
+  } catch (err) {
+    marcarSemRede();
+    throw new Error(mensagem(err));
+  }
+  const { data, error } = resposta;
+  if (error) {
+    const m = mensagem(error);
+    if (m === SEM_LIGACAO) marcarSemRede();
+    else marcarLigado();
+    throw new Error(m);
+  }
+  marcarLigado();
   return data as T;
 }
 

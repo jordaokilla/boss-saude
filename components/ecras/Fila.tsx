@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Clock, DoorOpen, QrCode } from "lucide-react";
 import { api, mensagem } from "@/lib/api";
+import { filaComCopia } from "@/lib/semRede";
 import { useAgora, useAoVivo, useDados } from "@/lib/aoVivo";
 import { enderecoPublico } from "@/lib/config";
 import { diaLongo, ha, hora, tempo } from "@/lib/formato";
@@ -12,6 +13,7 @@ import { EtiquetaEstado, EtiquetaPrioridade, Senha } from "@/components/Etiqueta
 import { Folha } from "@/components/Folha";
 import { Carregar, Erro, ErroDeCarga, Moldura } from "@/components/Moldura";
 import { QR } from "@/components/QR";
+import { AvisoCopia } from "@/components/FaixaSemRede";
 
 type Seccao = "triagem" | "espera" | "em_atendimento";
 
@@ -151,7 +153,11 @@ function Cartao({ m, seccao, eu, agora, ocupado, aChamar, aDevolver, erro, onCha
 export function Fila({ eu }: { eu: Eu }) {
   const router = useRouter();
   const agora = useAgora();
-  const { dados: fila, erro, recarregar } = useDados(() => api.fila());
+  // Sem internet, a fila de hoje vem da cópia guardada neste aparelho (sem dados de saúde).
+  const carga = useDados(() => filaComCopia());
+  const { erro, recarregar } = carga;
+  const fila = carga.dados?.dados ?? null;
+  const copiaEm = carga.dados?.copiaEm ?? null;
   useAoVivo(eu.company_id, recarregar);
   const [aChamar, setAChamar] = useState<string | null>(null);
   const [aDevolver, setADevolver] = useState<string | null>(null);
@@ -232,6 +238,7 @@ export function Fila({ eu }: { eu: Eu }) {
       </div>
 
       {erro && <Erro>{erro}</Erro>}
+      <AvisoCopia em={copiaEm} />
       {falhaSolta && <Erro>{falhaSolta}</Erro>}
 
       {todas.length === 0 ? (

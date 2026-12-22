@@ -26,3 +26,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - A base do BOSS recebe as migrações `*_saude*.sql` do repositório `appbossao` pela mesma ordem dos ficheiros. Depois de as aplicar, confere-se com `base-de-testes/conferir_funcoes.py` (as funções, ao carácter) e compara-se a estrutura do esquema `saude` com a da base de testes.
 - Um módulo novo ou com outro nome publica-se primeiro no ecrã do BOSS (Lovable) e só depois na base: o separador Configurações › Módulos antigo parte-se com um módulo que não conhece.
 - A demonstração para os comerciais é a empresa «Clínica Vida (Demonstração)», criada por `producao/01_demonstracao.sql`. Contas (pelo nome de utilizador): `saude.dono`, `saude.recepcao`, `saude.enfermagem`, `saude.medico`, `saude.medica` e `saude.estetica`, com a mesma senha da demonstração do restaurante (só o hash fica guardado, em `saude.demo`). Repõe-se sozinha de 30 em 30 minutos quando ninguém está a mexer, e quem gere pode repô-la em Gestão › Casa.
+
+## Sem internet
+
+- A peça comum está em `lib/sem-rede/` (copiada tal e qual do `boss-hotel`; ver o README dela) e a ligação à Saúde em `lib/semRede.ts`.
+- Sem internet abrem a agenda e a fila de hoje, da cópia guardada no aparelho (IndexedDB, por pessoa e empresa, apagada ao sair). A cópia guarda só o mínimo (`marcacaoMinima`): sem telefone, data de nascimento, nota da marcação nem chave de «a sua vez». Marcar, receber, fichas, triagem e atendimento pedem ligação.
+- Dados de saúde no aparelho (fichas, triagem e notas por enviar) esperam pela decisão do Jordão. Na base já existem `saude.triagem_sem_rede` e `saude.notas_sem_rede` (migração `20270421090000_saude_sem_rede.sql` no `appbossao`), que recusam repetidos por `saude.envios`.
+- Prova no navegador, com a base simulada: `base-de-testes/sem-rede/provas_navegador.mjs`. Provas das funções da base: `base-de-testes/sem-rede/provas_base.sql`.
