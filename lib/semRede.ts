@@ -12,7 +12,7 @@
 import { api, eFalhaDeRede } from "./api";
 import { SUPABASE_KEY, SUPABASE_URL } from "./config";
 import { hoje } from "./formato";
-import { apagarCopias, definirAmbito } from "./sem-rede/copias";
+import { ambitoActual, apagarCopias, definirAmbito } from "./sem-rede/copias";
 import { apagarFila, definirFalhaDeRede, definirSessaoTerminada, mudouAmbito, porEnviar } from "./sem-rede/fila";
 import { definirSonda, estaLigado } from "./sem-rede/ligacao";
 import { lerComCopia } from "./sem-rede/react";
@@ -68,10 +68,12 @@ export function prepararSemRede(eu: Eu) {
 
 /** Ao sair da conta: as cópias e a fila desta pessoa saem do aparelho. */
 export async function limparSemRede() {
-  await apagarCopias();
-  await apagarFila();
+  // Primeiro sem âmbito: uma leitura ainda a caminho já não volta a guardar nada no aparelho.
+  const ambito = ambitoActual();
   definirAmbito(null);
   preparado = null;
+  await apagarCopias(ambito);
+  await apagarFila(ambito);
   try { localStorage.removeItem(CHAVE_EU); } catch { /* nada */ }
 }
 
