@@ -3,7 +3,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, useEffect } from "react";
 import { ArrowLeft } from "lucide-react";
-import { api, mensagem } from "@/lib/api";
+import { api, eFalhaDeRede, mensagem } from "@/lib/api";
+import { triagemComCopia, triagemSemRede } from "@/lib/semRede";
+import { estaLigado } from "@/lib/sem-rede/ligacao";
+import { useLigacao } from "@/lib/sem-rede/react";
+import { AvisoCopia } from "@/components/FaixaSemRede";
 import { useDados } from "@/lib/aoVivo";
 import { PRIORIDADE, hora, idade, quemEAtendido } from "@/lib/formato";
 import type { Eu, Marcacao, Prioridade, Triagem as TriagemT, TriagemDados } from "@/lib/tipos";
@@ -48,6 +52,7 @@ function massaCorporal(peso: number | null, altura: number | null): string | nul
 
 function Formulario({ marcacao, inicial, anteriores, quem }: { marcacao: Marcacao; inicial: TriagemT | null; anteriores: TriagemT[]; quem: "paciente" | "cliente" }) {
   const router = useRouter();
+  const ligado = useLigacao();
   const [sinais, setSinais] = useState<Record<Sinal, string>>(() => ({
     tensao_sis: numero(inicial?.tensao_sis),
     tensao_dia: numero(inicial?.tensao_dia),
@@ -101,7 +106,16 @@ function Formulario({ marcacao, inicial, anteriores, quem }: { marcacao: Marcaca
     if (queixa.trim()) dados.queixa = queixa.trim();
     if (notas.trim()) dados.notas = notas.trim();
     try {
-      await api.triagemGuardar(marcacao.id, dados);
+      if (!estaLigado()) await triagemSemRede(marcacao, dados);
+      else {
+        try {
+          await api.triagemGuardar(marcacao.id, dados);
+        } catch (err) {
+          // A ligação caiu a meio: a triagem fica cifrada no aparelho e segue quando voltar.
+          if (!eFalhaDeRede(err)) throw err;
+          await triagemSemRede(marcacao, dados);
+        }
+      }
       router.push("/fila");
     } catch (err) {
       setErro(mensagem(err));
@@ -185,10 +199,12 @@ function Formulario({ marcacao, inicial, anteriores, quem }: { marcacao: Marcaca
       <div className="space-y-3">
         <Erro>{erro}</Erro>
         <button type="button" className="btn btn-strong w-full" disabled={ocupado} onClick={guardar}>
-          {ocupado ? "A guardar…" : jaNaFila ? "Guardar a triagem" : "Guardar e pôr na fila"}
+          {ocupado ? "A guardar…" : !ligado ? "Guardar no aparelho" : jaNaFila ? "Guardar a triagem" : "Guardar e pôr na fila"}
         </button>
-        {!jaNaFila && <p className="text-center text-xs text-muted">A pessoa passa para a fila de {marcacao.profissional.nome}.</p>}
-        {podeLargar && (
+        {!ligado ? (
+          <p className="text-center text-xs text-muted">Sem internet: a triagem fica cifrada neste aparelho e segue para o BOSS quando a ligação voltar. A pessoa passa para a fila nessa altura.</p>
+        ) : !jaNaFila && <p className="text-center text-xs text-muted">A pessoa passa para a fila de {marcacao.profissional.nome}.</p>}
+        {podeLargar && ligado && (
           <button type="button" className="btn btn-ghost w-full" disabled={ocupado} onClick={largar}>
             Abri por engano: devolver à lista
           </button>
@@ -199,7 +215,9 @@ function Formulario({ marcacao, inicial, anteriores, quem }: { marcacao: Marcaca
 }
 
 function TriagemDe({ id, eu }: { id: string; eu: Eu }) {
-  const { dados, erro, recarregar } = useDados(() => api.triagemAbrir(id), id);
+  const { dados: lido, erro, recarregar } = useDados(() => triagemComCopia(id), id);
+  const dados = lido?.dados ?? null;
+  const ligado = useLigacao();
   const [aMudar, setAMudar] = useState(false);
 
   if (!dados && !erro) return <Carregar texto="A abrir a triagem…" />;
@@ -236,10 +254,11 @@ function TriagemDe({ id, eu }: { id: string; eu: Eu }) {
       </header>
 
       {erro && <Erro>{erro}</Erro>}
+      <AvisoCopia em={lido?.copiaEm} saude />
       {m.nota && <p className="rounded-xl border border-line bg-surface px-4 py-3 text-sm"><span className="font-semibold">Nota da marcação:</span> {m.nota}</p>}
       {feita && (
         <p className="rounded-xl bg-accent-soft px-4 py-3 text-sm font-medium text-accent-text" role="status">
-          Esta triagem já foi guardada às {hora(feita.feita_em)}{feita.feita_por ? `, por ${feita.feita_por}` : ""}. O que guardar agora fica no lugar dela.
+          {feita.feita_por ? `Esta triagem já foi guardada às ${hora(feita.feita_em)}, por ${feita.feita_por}.` : `Esta triagem foi escrita às ${hora(feita.feita_em)}${lido?.copiaEm ? " e ainda está neste aparelho, por enviar" : ""}.`} O que guardar agora fica no lugar dela.
         </p>
       )}
 
@@ -248,7 +267,7 @@ function TriagemDe({ id, eu }: { id: string; eu: Eu }) {
           <section className="card space-y-3 p-4" aria-labelledby="t-alertas">
             <h2 id="t-alertas" className="font-display text-base font-bold">Alertas de saúde</h2>
             <AlertasDeSaude alertas={dados.alertas} />
-            <button type="button" className="btn btn-ghost w-full" onClick={() => setAMudar(true)}>Mudar os alertas</button>
+            <button type="button" className="btn btn-ghost w-full" disabled={!ligado} onClick={() => setAMudar(true)}>Mudar os alertas</button>
           </section>
           <MedicoesAnteriores sinais={anteriores} className="hidden lg:block" />
         </aside>

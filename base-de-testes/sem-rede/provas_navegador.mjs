@@ -35,14 +35,26 @@ const M = [
 const AGENDA = { dia: HOJE, marcacoes: M };
 const FILA = { dia: HOJE, triagem: M.filter((m) => m.estado === "chegou"), espera: M.filter((m) => m.estado === "espera"), em_atendimento: [], por_chegar: 2, concluidas: 1 };
 const PROFISSIONAIS = Object.values(PROF).map((p) => ({ ...p, especialidade: null }));
+const ALERTAS = { alergias: ["Penicilina"], condicoes: ["Hipertensão"], medicacao: "Amlodipina 5 mg", grupo_sanguineo: "O+", gravida: false };
+const SINAL = (marcacao_id, dias, pulso) => ({ marcacao_id, feita_em: new Date(Date.now() - dias * 86400000).toISOString(), feita_por: "Rosa Lima", queixa: null, tensao_sis: 135, tensao_dia: 85, temperatura: 36.6, pulso, saturacao: 98, peso: 70, altura: 168, glicemia: null, imc: 24.8, notas: null });
+const CARLOS = M[4], HELENA = M[0];
+const ATENDIMENTO_HELENA = { id: "a0000000-0000-4000-8000-000000000001", marcacao_id: HELENA.id, tipo: "consulta", iniciado_em: new Date(Date.now() - 90 * 60000).toISOString(), concluido_em: new Date(Date.now() - 60 * 60000).toISOString(), fechado: false,
+  profissional: { user_id: PROF.mateus.user_id, nome: PROF.mateus.nome }, servico: SERV.geral.nome, queixa: "Cansaço há duas semanas", observacao: "Sem febre.", diagnostico: "Anemia ligeira (a confirmar)", plano: "Análises ao sangue",
+  zona: null, programa: null, energia: null, produto: null, reaccao: null, sem_alteracoes: null, assinada_por: null, assinada_em: null, retorno_dias: 15, emendas: [] };
+const COPIA = {
+  enfermagem: { dia: HOJE, triagens: [{ marcacao: CARLOS, alertas: ALERTAS, triagem: null, sinais: [SINAL("x1", 40, 76)] }], atendimentos: [] },
+  medico: { dia: HOJE, triagens: [], atendimentos: [{ marcacao: HELENA, pessoa: { ...HELENA.pessoa, observacoes: null }, saude: { ...ALERTAS, cirurgias: null, familia: null, fototipo: null, tipo_pele: null, notas: null, actualizado_em: null },
+    triagem: null, sinais: [SINAL("x2", 30, 72)], atendimento: ATENDIMENTO_HELENA, pode_editar: true, historico: [], avaliacao: null, avisos: null, precisa_avaliacao: false, documentos: [] }] },
+};
 const EU = {
+  medico: { casa: CASA, nome: "Dr. Mateus André", papel: "profissional", activo: true, atende: true, modulo: "activo", empresa: "Clínica Vida (Demonstração de teste)", user_id: PROF.mateus.user_id, bloqueio: null, company_id: "d1173615-3b68-4ef6-9836-b377d1f93712", demonstracao: true, gere_empresa: false, ja_configurado: true },
   recepcao: { casa: CASA, nome: "Rita Paulo", papel: "recepcao", activo: true, atende: false, modulo: "activo", empresa: "Clínica Vida (Demonstração de teste)", user_id: "7c09e0a8-344c-454b-9626-11bfb1377caa", bloqueio: null, company_id: "d1173615-3b68-4ef6-9836-b377d1f93712", demonstracao: true, gere_empresa: false, ja_configurado: true },
   enfermagem: { casa: CASA, nome: "Rosa Lima", papel: "enfermagem", activo: true, atende: false, modulo: "activo", empresa: "Clínica Vida (Demonstração de teste)", user_id: "ffe85016-a5d4-4afe-83f6-410f90ce00e8", bloqueio: null, company_id: "d1173615-3b68-4ef6-9836-b377d1f93712", demonstracao: true, gere_empresa: false, ja_configurado: true },
 };
 
 async function contexto(browser, papel, { escuro = false, largura = 390 } = {}) {
   const eu = EU[papel];
-  const estado = { semRede: false, desconhecidas: new Set() };
+  const estado = { semRede: false, desconhecidas: new Set(), envios: [] };
   const ctx = await browser.newContext({ viewport: { width: largura, height: largura < 600 ? 844 : 900 }, deviceScaleFactor: 2, colorScheme: escuro ? "dark" : "light", locale: "pt-AO", timezoneId: "Africa/Luanda" });
   const user = { id: eu.user_id, aud: "authenticated", role: "authenticated", email: `${papel}@saude.teste`, app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" };
   const sessao = { access_token: jwt(user.id), refresh_token: "r", token_type: "bearer", expires_in: 3600 * 24 * 365, expires_at: 4102444800, user };
@@ -67,6 +79,13 @@ async function contexto(browser, papel, { escuro = false, largura = 390 } = {}) 
       case "fila": return json(FILA);
       case "profissionais": return json(PROFISSIONAIS);
       case "lembretes": return json({ dia: HOJE, casa_whatsapp: null, demonstracao: true, itens: [] });
+      case "copia_sem_rede": return COPIA[papel] ? json(COPIA[papel]) : json({ message: "Sem permissão para esta operação." }, 400);
+      case "consentimento": return json({ ia_autorizada: false, ia_autorizada_em: null });
+      case "triagem_sem_rede": case "notas_sem_rede": {
+        const corpo = JSON.parse(route.request().postData() ?? "{}");
+        estado.envios.push({ fn: m[1], ...corpo });
+        return json({ envio: corpo.p_envio, accao: m[1] === "triagem_sem_rede" ? "triagem" : "notas", estado: "feito", mensagem: null, repetido: false });
+      }
       default: estado.desconhecidas.add(m[1]); return json(null);
     }
   });
@@ -88,7 +107,17 @@ const copias = (page) => page.evaluate(() => new Promise((ok) => {
   r.onsuccess = () => { const tx = r.result.transaction("copias"); const q = tx.objectStore("copias").getAll(); q.onsuccess = () => ok(JSON.stringify(q.result)); };
   r.onerror = () => ok("");
 }));
-const foto = (page, nome) => page.screenshot({ path: `${PASTA}/${nome}.png` });
+const fila = (page) => page.evaluate(() => new Promise((ok) => {
+  const r = indexedDB.open("boss-sem-rede");
+  r.onsuccess = () => { const tx = r.result.transaction("fila"); const q = tx.objectStore("fila").getAll(); q.onsuccess = () => ok(JSON.stringify(q.result)); };
+  r.onerror = () => ok("");
+}));
+const chaves = (page) => page.evaluate(() => new Promise((ok) => {
+  const r = indexedDB.open("boss-sem-rede");
+  r.onsuccess = () => { const q = r.result.transaction("copias").objectStore("copias").getAllKeys(); q.onsuccess = () => ok(q.result.map(String)); };
+  r.onerror = () => ok([]);
+}));
+const foto = (page, nome, inteira = false) => page.screenshot({ path: `${PASTA}/${nome}.png`, fullPage: inteira });
 
 const browser = await chromium.launch();
 try {
@@ -150,11 +179,90 @@ try {
       await q2.goto(`${BASE}/ficha?p=${M[1].pessoa.id}`);
       await espera(1500);
       const txt = await q2.textContent("body");
-      ok(/precisa de internet|Sem ligação/i.test(txt ?? ""), "a ficha não abre sem internet (nada de saúde no aparelho)", (txt ?? "").slice(0, 200));
+      ok(/precisa de internet|Sem ligação/i.test(txt ?? ""), "a ficha completa não abre sem internet", (txt ?? "").slice(0, 200));
       await foto(q2, "ficha-sem-internet-tel");
-      ok(E.estado.desconhecidas.size === 0 && R.estado.desconhecidas.size === 0, "nenhuma função desconhecida chamada", [...E.estado.desconhecidas, ...R.estado.desconhecidas].join(", "));
+    }
+
+    // ── Enfermagem: a triagem sem internet, cifrada no aparelho ──
+    const cofre = await copias(q2);
+    const ks = await chaves(q2);
+    if (rotulo === "tel") {
+      ok(ks.some((k) => k.includes("|cofre-chave:")) && ks.some((k) => k.includes(`|cofre:triagem:${CARLOS.id}`)), "a triagem de hoje ficou no cofre do aparelho", ks.join(", "));
+      ok(!cofre.includes("Penicilina") && !cofre.includes("Hipertensão") && !cofre.includes("Amlodipina"), "os alertas de saúde não ficam em claro no aparelho");
+    }
+    await q2.goto(`${BASE}/triagem?m=${CARLOS.id}`);
+    await q2.getByText("Penicilina").first().waitFor({ timeout: 20000 });
+    if (rotulo === "tel") ok((await q2.getByText(/ficam cifrados e apagam-se ao fim do dia/).count()) > 0, "sem internet, a triagem abre da cópia cifrada, com o aviso");
+    await q2.fill("#t-pulso", "88");
+    await q2.fill("#t-tensao_sis", "150");
+    await q2.fill("#t-queixa", "Dor de cabeça forte desde ontem");
+    await q2.evaluate(() => document.activeElement?.blur()); await foto(q2, `triagem-sem-internet-${rotulo}`, true);
+    await q2.getByRole("button", { name: "Guardar no aparelho" }).click();
+    await q2.waitForURL(/\/fila/, { timeout: 15000 });
+    await q2.getByText("1 por enviar").first().waitFor({ timeout: 10000 });
+    if (rotulo === "tel") {
+      const tudo = (await copias(q2)) + (await fila(q2));
+      ok(true, "a triagem guardada sem internet fica na fila («1 por enviar»)");
+      ok(!tudo.includes("Dor de cabeça") && !tudo.includes("\"88\""), "a triagem escrita não fica em claro no aparelho (nem na fila)");
+      ok((await fila(q2)).includes("Triagem de Carlos Neto"), "a fila diz só de quem é a triagem");
+      await q2.goto(`${BASE}/triagem?m=${CARLOS.id}`);
+      await q2.getByText("Penicilina").first().waitFor({ timeout: 20000 });
+      ok((await q2.inputValue("#t-queixa")) === "Dor de cabeça forte desde ontem", "ao reabrir sem internet, a triagem mostra o que foi escrito");
+      await q2.goto(`${BASE}/fila`);
+      await q2.getByText("Carlos Neto").first().waitFor({ timeout: 20000 });
+    }
+    await E.offline(false);
+    for (let i = 0; i < 40 && E.estado.envios.length === 0; i++) await espera(250);
+    await espera(800);
+    if (rotulo === "tel") {
+      const env = E.estado.envios[0];
+      ok(env?.fn === "triagem_sem_rede" && env.p_marcacao === CARLOS.id && env.p.queixa === "Dor de cabeça forte desde ontem" && env.p.pulso === "88", "com a ligação de volta, a triagem segue para o BOSS", JSON.stringify(env));
+      ok(!!env?.p_envio && !!env?.p_feita_em && !!env?.p_aparelho, "segue com o número do envio, a hora em que foi feita e o aparelho");
+      ok(!(await chaves(q2)).some((k) => k.includes("|cofre-envio:")), "depois de enviada, a triagem sai do aparelho");
     }
     await E.ctx.close();
+
+    // ── Médico: as notas de um atendimento sem internet ──
+    const D = await contexto(browser, "medico", { largura, escuro });
+    const d = await D.ctx.newPage();
+    await d.goto(`${BASE}/fila`);
+    await d.getByText("Ana Domingos").first().waitFor({ timeout: 20000 });
+    await swPronto(d);
+    for (let i = 0; i < 40 && !(await chaves(d)).some((k) => k.includes(`|cofre:atendimento:${HELENA.id}`)); i++) await espera(250);
+    await D.offline(true);
+    await d.goto(`${BASE}/atendimento?m=${HELENA.id}`);
+    await d.getByText("Anemia ligeira (a confirmar)").first().waitFor({ timeout: 20000 }).catch(() => {});
+    await d.locator("#n-plano").waitFor({ timeout: 20000 });
+    if (rotulo === "tel") {
+      ok((await d.inputValue("#n-plano")) === "Análises ao sangue", "sem internet, o atendimento de hoje abre da cópia cifrada");
+      ok(!(await copias(d)).includes("Anemia"), "as notas da consulta não ficam em claro no aparelho");
+    }
+    await d.fill("#n-plano", "Análises ao sangue. Ferro oral durante 30 dias.");
+    await d.getByText(/guardado neste aparelho às/).first().waitFor({ timeout: 10000 });
+    await d.evaluate(() => document.activeElement?.blur()); await foto(d, `atendimento-sem-internet-${rotulo}`, true);
+    if (rotulo === "tel") {
+      ok(true, "as notas escritas sem internet ficam guardadas no aparelho, cifradas");
+      ok(!((await copias(d)) + (await fila(d))).includes("Ferro oral"), "o que foi escrito não fica em claro");
+      ok((await d.getByText(/Concluído às/).count()) > 0, "o atendimento concluído hoje continua a aceitar notas sem internet");
+    }
+    await D.offline(false);
+    for (let i = 0; i < 40 && D.estado.envios.length === 0; i++) await espera(250);
+    await espera(800);
+    if (rotulo === "tel") {
+      const env = D.estado.envios[0];
+      ok(env?.fn === "notas_sem_rede" && env.p_marcacao === HELENA.id && env.p.plano === "Análises ao sangue. Ferro oral durante 30 dias." && Object.keys(env.p).length === 1, "com a ligação de volta, só o campo mudado segue para o BOSS", JSON.stringify(env));
+      ok(!(await chaves(d)).some((k) => k.includes("|cofre-envio:")), "depois de enviadas, as notas saem do aparelho");
+      // Sair da conta apaga tudo do aparelho, as chaves incluídas.
+      await d.goto(`${BASE}/fila`);
+      await d.getByText("Ana Domingos").first().waitFor({ timeout: 20000 });
+      await d.getByRole("button", { name: "Sair da conta" }).click();
+      await d.waitForURL(/\/entrar/, { timeout: 15000 }).catch(() => {});
+      await espera(800);
+      const restam = await chaves(d);
+      ok(!restam.some((k) => k.includes("|cofre")) && !restam.some((k) => k.startsWith("saude:")), "ao sair da conta, sai tudo do aparelho (cópias, cofre e chaves)", restam.join(", "));
+      ok(D.estado.desconhecidas.size === 0 && E.estado.desconhecidas.size === 0 && R.estado.desconhecidas.size === 0, "nenhuma função desconhecida chamada", [...D.estado.desconhecidas, ...E.estado.desconhecidas, ...R.estado.desconhecidas].join(", "));
+    }
+    await D.ctx.close();
   }
 } catch (e) {
   falhou++; console.log("✗ erro:", e.message);

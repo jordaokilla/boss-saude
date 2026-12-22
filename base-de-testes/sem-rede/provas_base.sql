@@ -34,3 +34,31 @@ begin
     'plano', (select plano from saude.atendimentos where marcacao_id = m_feita));
 end $$;
 select n, nome, v from r order by n;
+
+-- A cópia do dia para o aparelho (saude.copia_sem_rede): só o que cada papel já pode ver, sem mudar estados, e
+-- registada uma vez por dia em saude.acessos. Resultado esperado (22/12/2026, Clínica Vida de teste): a enfermagem
+-- recebe todas as triagens de hoje e nenhum atendimento; o Dr. Mateus só as suas; a recepção é recusada; três
+-- chamadas seguidas deixam uma só linha por pessoa e tipo.
+create temp table c (quem text, v jsonb); grant all on c to authenticated;
+do $$
+declare u record; x jsonb; antes jsonb;
+begin
+  antes := (select jsonb_object_agg(id, estado) from saude.marcacoes where dia = saude._hoje());
+  for u in select * from (values ('enfermagem', 'ffe85016-a5d4-4afe-83f6-410f90ce00e8'), ('medico', 'b8911b0c-f992-43c6-91e3-b70b38d4c0de'),
+                                 ('recepcao', '7c09e0a8-344c-454b-9626-11bfb1377caa')) t(q, id) loop
+    perform set_config('role', 'authenticated', true);
+    perform set_config('request.jwt.claims', json_build_object('sub', u.id, 'role', 'authenticated')::text, true);
+    begin
+      x := saude.copia_sem_rede(); x := saude.copia_sem_rede(); x := saude.copia_sem_rede();
+      insert into c values (u.q, jsonb_build_object('triagens', jsonb_array_length(x->'triagens'), 'atendimentos', jsonb_array_length(x->'atendimentos'),
+        'profissionais', (select jsonb_agg(distinct y->'marcacao'->'profissional'->>'nome') from jsonb_array_elements((x->'triagens') || (x->'atendimentos')) y)));
+    exception when others then insert into c values (u.q, to_jsonb(sqlerrm));
+    end;
+    perform set_config('role', 'postgres', true);
+  end loop;
+  insert into c select 'estados iguais', to_jsonb(antes = (select jsonb_object_agg(id, estado) from saude.marcacoes where dia = saude._hoje()));
+  insert into c select 'acessos por pessoa e tipo (máximo)', to_jsonb(coalesce(max(n), 0)) from (
+    select count(*) n from saude.acessos where motivo = 'Cópia para trabalhar sem internet' and (quando at time zone 'Africa/Luanda')::date = saude._hoje()
+     group by user_id, pessoa_id, o_que) z;
+end $$;
+select * from c;

@@ -16,7 +16,7 @@ export function LinhaDaGuarda({ notas }: { notas: Notas }) {
       </div>
     );
   }
-  const texto = e.fase === "a_guardar" ? "A guardar…" : notas.haPendentes ? "Por guardar…" : e.fase === "guardado" ? `Guardado às ${e.as}` : "Guarda sozinho enquanto escreve.";
+  const texto = e.fase === "a_guardar" ? "A guardar…" : notas.haPendentes ? "Por guardar…" : e.fase === "guardado" ? `Guardado às ${e.as}` : e.fase === "no_aparelho" ? `Sem internet · guardado neste aparelho às ${e.as}, cifrado. Segue para o BOSS quando a ligação voltar.` : "Guarda sozinho enquanto escreve.";
   return <p className="text-xs text-muted" role="status" aria-live="polite">{texto}</p>;
 }
 

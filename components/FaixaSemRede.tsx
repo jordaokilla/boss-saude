@@ -34,7 +34,7 @@ export function FaixaSemRede() {
               <span className="font-semibold">Sem internet</span>
               {pendentes.length > 0 && <span className="pill ml-auto bg-surface text-ink">{pendentes.length} por enviar</span>}
             </p>
-            <p className="mt-0.5 opacity-90">Pode consultar a agenda e a fila de hoje guardadas neste aparelho. Marcar, receber e abrir fichas esperam pela ligação.</p>
+            <p className="mt-0.5 opacity-90">Pode consultar a agenda e a fila de hoje e fazer a triagem e as notas de quem já estava na fila. Fica tudo cifrado neste aparelho e segue quando a ligação voltar. Marcar, receber, chamar e concluir esperam pela ligação.</p>
           </div>
         </div>
       )}
@@ -90,14 +90,15 @@ function TentarAgora() {
 }
 
 /** «Sem internet · a mostrar a cópia das 10:42»: por cima dos dados que vieram do aparelho. */
-export function AvisoCopia({ em }: { em: number | null | undefined }) {
+export function AvisoCopia({ em, saude = false }: { em: number | null | undefined; saude?: boolean }) {
   if (!em) return null;
   const iso = new Date(em).toISOString();
   const dia = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Luanda" }).format(new Date(em));
   const quando = dia === hoje() ? `das ${hora(iso)}` : `de ${dia.slice(8, 10)}/${dia.slice(5, 7)}, às ${hora(iso)}`;
   return (
     <p className="rounded-xl border border-line bg-divider px-3.5 py-2 text-sm text-muted" role="status">
-      Sem internet · a mostrar a cópia {quando}, guardada neste aparelho. Telefones e notas não ficam guardados.
+      Sem internet · a mostrar a cópia {quando}, guardada neste aparelho.{" "}
+      {saude ? "Os dados de saúde ficam cifrados e apagam-se ao fim do dia e ao sair da conta." : "Telefones e notas não ficam guardados."}
     </p>
   );
 }
