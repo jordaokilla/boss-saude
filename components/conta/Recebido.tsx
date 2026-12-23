@@ -4,6 +4,7 @@ import { CalendarPlus, CheckCircle2 } from "lucide-react";
 import { FORMA, kz } from "@/lib/formato";
 import type { PacotePessoa, PessoaResumo, Recibo } from "@/lib/tipos";
 import { BotaoTalao } from "@/components/BotaoTalao";
+import { EnviarPorEmail } from "@/components/EnviarPorEmail";
 import { saldoDe } from "./Pacotes";
 
 /** «daqui a 15 dias», «daqui a 1 dia». */
@@ -83,7 +84,10 @@ export function Recebido({ pessoa, recibo, comprados, retorno, ficam, largura, o
         {comFactura ? (
           <>
             <p className="mt-4 text-sm text-muted">A Factura-Recibo já está no BOSS, em Facturas.</p>
-            <div className="mt-4"><BotaoTalao conta={recibo.conta_id} largura={largura} /></div>
+            <div className="mt-4 space-y-2">
+              <BotaoTalao conta={recibo.conta_id} largura={largura} />
+              <EnviarPorEmail key={recibo.conta_id} esquema="saude" chave={recibo.conta_id} />
+            </div>
           </>
         ) : (
           <p className="mt-4 rounded-xl bg-accent-soft px-4 py-3 text-[15px] font-semibold text-accent-text">
