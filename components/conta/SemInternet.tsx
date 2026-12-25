@@ -120,7 +120,7 @@ export function PorReceberSemInternetLista({ eu }: { eu: Eu }) {
     <>
       <AvisoCopia em={r.em} saude />
       <AvisoProntidao p={p} />
-      {p.pode && <p className="text-sm text-muted">Sem internet, a Factura-Recibo sai neste aparelho com a menção de contingência e segue para a AGT quando a ligação voltar.</p>}
+      {p.pode && <p className="text-sm text-muted">Sem internet, a Factura-Recibo sai neste aparelho e segue para o BOSS quando a ligação voltar.</p>}
       {ordenados.length === 0 ? (
         <p className="card p-5 text-[15px] text-muted">Não há nada por receber na cópia deste aparelho.</p>
       ) : (
@@ -391,7 +391,7 @@ export function ContaSemInternet({ eu, pessoa }: { eu: Eu; pessoa: string }) {
             <button type="button" className="btn btn-primary min-h-14 w-full text-base" disabled={ocupado || !pronto} onClick={emitir}>
               {ocupado ? "A emitir…" : `Receber ${kz(aPagar / 100)}`}
             </button>
-            <p className="text-center text-xs text-muted">Sem internet, a Factura-Recibo sai neste aparelho com a menção «{MENCAO.replace(/\.$/, "")}» e segue para o BOSS e para a AGT quando a ligação voltar.</p>
+            <p className="text-center text-xs text-muted">Sem internet, a Factura-Recibo sai neste aparelho e segue para o BOSS quando a ligação voltar.</p>
           </section>
         </div>
       </div>
@@ -497,7 +497,7 @@ function EmitidaSemInternet({ eu, feita, largura }: { eu: Eu; feita: Emitida; la
         <p className="mt-4 rounded-xl bg-divider px-4 py-3 text-center">
           <span className="block text-xs font-semibold text-muted">Factura-Recibo</span>
           <span className="block font-mono text-sm">{registo.full_number}</span>
-          <span className="mt-1 block text-xs text-muted">{MENCAO}</span>
+          {!registo.sem_agt && <span className="mt-1 block text-xs text-muted">{MENCAO}</span>}
         </p>
         <dl className="mt-4 space-y-2">
           <div className="flex items-baseline justify-between gap-3">
@@ -518,7 +518,7 @@ function EmitidaSemInternet({ eu, feita, largura }: { eu: Eu; feita: Emitida; la
             ))}
           </ul>
         )}
-        <p className="mt-4 text-sm text-muted">A factura está guardada neste aparelho e segue para o BOSS e para a AGT quando a ligação voltar. Não saia da conta antes disso.</p>
+        <p className="mt-4 text-sm text-muted">A factura está guardada neste aparelho e segue para o BOSS quando a ligação voltar. Não saia da conta antes disso.</p>
         <div className="mt-5 space-y-2">
           <BotaoImprimir eu={eu} f={registo} d={dados} largura={largura} />
           <Link href="/caixa" className="btn btn-ghost w-full">Voltar à caixa</Link>
