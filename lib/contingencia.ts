@@ -36,7 +36,9 @@ import type { Cliente, Eu, Pagamento, Seguro } from "./tipos";
 export const MENCAO = "Emitido em contingência, pendente de autorização.";
 const DIA = 24 * 60 * 60 * 1000;
 
-interface Serie { id: string; ano: number; series_code: string; agt_series_code: string | null; proximo: number; ultimoHash: string }
+/** sem_agt: série de uma empresa sem a AGT configurada (sem NIF ou sem chave activa): não se regista na AGT e o talão não
+ *  leva a menção de contingência; no BOSS a factura fica como as outras dessa empresa (appbossao 20270640). */
+interface Serie { id: string; ano: number; series_code: string; agt_series_code: string | null; sem_agt?: boolean; proximo: number; ultimoHash: string }
 
 interface Estado {
   ligada: boolean;
@@ -79,6 +81,8 @@ export interface RegistoFactura {
   numero: number;
   full_number: string;
   agt_series_code: string | null;
+  /** Série sem AGT: o talão saiu sem a menção de contingência. */
+  sem_agt?: boolean;
   data: string;
   feita_em: string;
   total: number;
@@ -159,7 +163,7 @@ interface RespostaPreparar {
   motivo?: string | null;
   limite_dias?: number;
   aviso_horas?: number;
-  series?: { id: string; ano: number; series_code: string; agt_series_code: string | null; ultimo_numero: number; ultimo_hash: string | null }[];
+  series?: { id: string; ano: number; series_code: string; agt_series_code: string | null; sem_agt?: boolean; ultimo_numero: number; ultimo_hash: string | null }[];
   cliente?: Estado["cliente"];
   company?: Estado["company"];
   settings?: Estado["settings"];
@@ -199,8 +203,8 @@ export function prepararContingencia(eu: Eu, forcar = false): Promise<void> {
           const local = antes?.series.find((x) => x.id === s.id);
           // Com facturas desta série por enviar, o aparelho sabe mais do que o BOSS: fica o número e o hash dele.
           const pendente = locais.some((f) => f.serie === s.id && (f.estado === "por_enviar" || f.estado === "recusado"));
-          if (local && pendente) return { ...local, agt_series_code: s.agt_series_code };
-          return { id: s.id, ano: s.ano, series_code: s.series_code, agt_series_code: s.agt_series_code, proximo: s.ultimo_numero + 1, ultimoHash: s.ultimo_hash ?? "0" };
+          if (local && pendente) return { ...local, agt_series_code: s.agt_series_code, sem_agt: !!s.sem_agt };
+          return { id: s.id, ano: s.ano, series_code: s.series_code, agt_series_code: s.agt_series_code, sem_agt: !!s.sem_agt, proximo: s.ultimo_numero + 1, ultimoHash: s.ultimo_hash ?? "0" };
         });
         const pendentes = locais.some((f) => f.estado === "por_enviar" || f.estado === "recusado");
         const estado: Estado = {
@@ -227,6 +231,14 @@ export function prepararContingencia(eu: Eu, forcar = false): Promise<void> {
 
 // ------------------------------------------------------------------ pode emitir?
 
+/** Porque é que a série ainda não está registada na AGT, e o que fazer (sem NIF e sem chave resolvem-se no BOSS). */
+function motivoDaAgt(motivo: string | null): string {
+  const m = motivo ?? "";
+  if (/NIF/i.test(m)) return "A empresa ainda não tem NIF no BOSS. O dono ou o gestor põe-no em Configurações › Empresa (app.boss.ao); depois, abra esta aplicação outra vez com internet.";
+  if (/factura[çc][aã]o electr[oó]nica|chave/i.test(m)) return "A empresa ainda não está ligada à AGT: falta importar a chave do emissor em Configurações › Empresa (app.boss.ao). Depois, abra esta aplicação outra vez com internet.";
+  return `A AGT ainda não registou a série deste aparelho${m ? ` (${m.replace(/\.$/, "")})` : ""}. O BOSS tenta outra vez sozinho enquanto houver internet; se o aviso não sair em meia hora, avise o apoio do BOSS.`;
+}
+
 export interface Prontidao { pode: boolean; motivo: string | null; avisar: string | null }
 
 const ouvintesProntidao = new Set<() => void>();
@@ -244,9 +256,7 @@ export async function prontidao(eu: Eu): Promise<Prontidao> {
   const ano = Number(hojeLuanda().slice(0, 4));
   const s = e.series.find((x) => x.ano === ano);
   if (!s) return { pode: false, motivo: "Este aparelho ainda não tem série para este ano. Abra a caixa com internet.", avisar: null };
-  if (!s.agt_series_code) {
-    return { pode: false, motivo: e.motivo ? `A série deste aparelho ainda não está registada na AGT: ${e.motivo}` : "A série deste aparelho ainda não está registada na AGT. Abra a caixa com internet.", avisar: null };
-  }
+  if (!s.agt_series_code && !s.sem_agt) return { pode: false, motivo: motivoDaAgt(e.motivo), avisar: null };
   if (!e.cliente) return { pode: false, motivo: "Falta o cliente «Consumidor final» no BOSS.", avisar: null };
   const sem = Date.now() - e.ultimoContacto;
   if (sem > e.limiteDias * DIA) return { pode: false, motivo: `Há mais de ${e.limiteDias} dias sem ligação ao BOSS. A lei obriga a parar a emissão até a ligação voltar.`, avisar: null };
@@ -388,7 +398,7 @@ export function emitirSemInternet(args: {
     if (!(await guardarEnvio(cifrado, dados))) throw new Error("Este navegador não consegue guardar facturas cifradas. Espere pela ligação para receber.");
     const registo: RegistoFactura = {
       chave: `${prefixoFacturas(c.empresa, c.ap)}${serie.id}:${String(numero).padStart(8, "0")}`,
-      serie: serie.id, numero, full_number: fullNumber, agt_series_code: serie.agt_series_code, data, feita_em: agora.toISOString(),
+      serie: serie.id, numero, full_number: fullNumber, agt_series_code: serie.agt_series_code, sem_agt: !!serie.sem_agt, data, feita_em: agora.toISOString(),
       total, hash, estado: "por_enviar", periodo: { ...periodo }, cifrado,
     };
     // A factura primeiro, o contador depois: se o aparelho desligar a meio, o número não fica perdido nem repetido.
@@ -422,7 +432,7 @@ export async function dadosDoTalaoSemInternet(eu: Eu, f: RegistoFactura, d: Dado
     invoice: {
       document_type: "FR", status: "issued", invoice_number: f.numero, full_number: f.full_number,
       invoice_series: { agt_series_code: f.agt_series_code }, issue_date: f.data, currency: "AOA",
-      subtotal: d.subtotal, total_vat: d.iva, total: f.total, retention_rate: 0, hash: f.hash, notes: MENCAO,
+      subtotal: d.subtotal, total_vat: d.iva, total: f.total, retention_rate: 0, hash: f.hash, notes: f.sem_agt ? null : MENCAO,
     },
     items: d.linhas.map((l) => ({
       description: l.nome, quantity: 1, unit_price: l.preco, vat_rate: l.taxa, discount_percent: 0,
