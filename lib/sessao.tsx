@@ -4,6 +4,7 @@ import { api, eFalhaDeRede, mensagem } from "./api";
 import { ouvirLigacao } from "./sem-rede/ligacao";
 import { euGuardado, limparSemRede, prepararSemRede, quantasPorEnviar } from "./semRede";
 import { supabase } from "./supabase";
+import { facturasPorEnviar, prepararContingencia } from "./contingencia";
 import { BASE_DE_TESTES } from "./config";
 import { porta } from "./segundoFactor";
 import type { Eu } from "./tipos";
@@ -27,6 +28,12 @@ interface Sessao {
 
 const Ctx = createContext<Sessao | null>(null);
 
+/** A cópia e a fila sem internet e, na recepção, a série e as contas para receber sem internet (lib/contingencia.ts). */
+function prepararTudo(eu: Eu) {
+  prepararSemRede(eu);
+  void prepararContingencia(eu);
+}
+
 export function SessaoProvider({ children }: { children: React.ReactNode }) {
   const [estado, setEstado] = useState<Estado>({ fase: "a_carregar" });
 
@@ -36,7 +43,7 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
       // Sem internet, uma sessão expirada não se renova: abre com a última ficha guardada, se for da mesma pessoa.
       const eu = utilizadorGuardado();
       if (eu && typeof navigator !== "undefined" && !navigator.onLine) {
-        prepararSemRede(eu);
+        prepararTudo(eu);
         return setEstado({ fase: "pronto", eu, semRede: true });
       }
       return setEstado({ fase: "sem_sessao" });
@@ -49,13 +56,13 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
         if (p.tipo === "activar") return setEstado({ fase: "activar_factor" });
       }
       const eu = await api.eu();
-      if (eu) prepararSemRede(eu);
+      if (eu) prepararTudo(eu);
       setEstado(eu ? { fase: "pronto", eu } : { fase: "sem_sessao" });
     } catch (err) {
       // Sem internet: a última ficha desta pessoa guardada no aparelho (só depois de ter entrado com o segundo factor).
       const guardado = eFalhaDeRede(err) ? euGuardado(data.session.user.id) : null;
       if (guardado) {
-        prepararSemRede(guardado);
+        prepararTudo(guardado);
         return setEstado({ fase: "pronto", eu: guardado, semRede: true });
       }
       setEstado({ fase: "erro", erro: mensagem(err) });
@@ -80,13 +87,21 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
     return ouvirLigacao((ligado) => { if (ligado) void recarregar(); });
   }, [semRede, recarregar]);
 
+  const euAgora = estado.fase === "pronto" ? estado.eu : null;
   const sair = useCallback(async () => {
+    // As facturas já impressas vêm primeiro: perdê-las pára a série do aparelho (Jordão: «Só do dia, como o resto»).
+    const facturas = euAgora ? await facturasPorEnviar(euAgora) : 0;
+    if (facturas > 0 && !window.confirm(
+      `${facturas === 1 ? "Há 1 factura emitida sem internet que ainda não chegou" : `Há ${facturas} facturas emitidas sem internet que ainda não chegaram`} ao BOSS. ` +
+      "Se sair agora, apagam-se deste aparelho, não seguem para a AGT e este aparelho deixa de poder emitir facturas sem internet até o suporte do BOSS o repor. " +
+      "Espere pela ligação para as enviar. Sair mesmo assim?",
+    )) return;
     const n = quantasPorEnviar();
     if (n > 0 && !window.confirm(`Há ${n === 1 ? "1 registo feito sem internet que ainda não chegou" : `${n} registos feitos sem internet que ainda não chegaram`} ao BOSS. Se sair agora, perdem-se. Sair mesmo assim?`)) return;
     await limparSemRede();
     await supabase().auth.signOut();
     setEstado({ fase: "sem_sessao" });
-  }, []);
+  }, [euAgora]);
 
   return <Ctx.Provider value={{ estado, recarregar, sair }}>{children}</Ctx.Provider>;
 }

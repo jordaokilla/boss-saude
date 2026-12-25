@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
-import { api } from "@/lib/api";
+import { SEM_LIGACAO, api } from "@/lib/api";
 import { useAoVivo, useDados } from "@/lib/aoVivo";
 import { FORMA, diaCurto, diaLongo, hoje, kz } from "@/lib/formato";
 import { centimos } from "@/lib/partes";
@@ -10,6 +10,7 @@ import type { ContaDoDia, Eu, Pagamento, PorReceber } from "@/lib/tipos";
 import { Carregar, ErroDeCarga, Moldura } from "@/components/Moldura";
 import { BotaoTalao } from "@/components/BotaoTalao";
 import { Fecho } from "@/components/conta/Fecho";
+import { FacturasDoAparelho, PorReceberSemInternetLista } from "@/components/conta/SemInternet";
 
 type Separador = "receber" | "recebido" | "fecho";
 
@@ -146,8 +147,10 @@ export function Caixa({ eu }: { eu: Eu }) {
       </div>
 
       <div className="space-y-4" role="tabpanel" id="cx-painel" aria-labelledby={`cx-${t}`}>
+        {t !== "fecho" && <FacturasDoAparelho eu={eu} largura={eu.casa?.largura_talao ?? 80} />}
         {t === "receber" && (
           grupos ? <PorReceberLista grupos={grupos} dia={dia} />
+          : erroReceber === SEM_LIGACAO ? <PorReceberSemInternetLista eu={eu} />
           : erroReceber ? <ErroDeCarga erro={erroReceber} onTentar={() => void recarregarReceber()} />
           : <Carregar />
         )}

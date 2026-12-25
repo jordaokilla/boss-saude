@@ -287,8 +287,8 @@ function registarEnviadores() {
 
 const CHAVE_APARELHO = "boss-saude-aparelho";
 
-/** Um número deste aparelho, para o servidor saber de onde veio cada envio. */
-function aparelho(): string | null {
+/** Um número deste aparelho, para o servidor saber de onde veio cada envio. É também o dono da série das facturas sem internet. */
+export function aparelho(): string | null {
   try {
     let id = localStorage.getItem(CHAVE_APARELHO);
     if (!id) {
