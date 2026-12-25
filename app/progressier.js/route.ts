@@ -16,7 +16,7 @@ export function GET() {
   const corpo = servicoSemRede({
     nome: "boss-saude",
     versao: VERSAO,
-    paginas: ["/", "/entrar", "/agenda", "/fila", "/triagem", "/atendimento"],
+    paginas: ["/", "/entrar", "/agenda", "/fila", "/triagem", "/atendimento", "/caixa", "/conta"],
     semLigacao: "/offline.html",
     extras: ["/boss.png", "/icone-192.png", "/manifest.webmanifest"],
     importar: PROGRESSIER?.sw ?? null,

@@ -16,6 +16,7 @@ import { Formas } from "@/components/conta/Formas";
 import { PacotesAVenda, PacotesDaPessoa } from "@/components/conta/Pacotes";
 import { Recebido, daquiA } from "@/components/conta/Recebido";
 import { SemCobranca } from "@/components/conta/SemCobranca";
+import { ContaSemInternet } from "@/components/conta/SemInternet";
 
 /** A mensagem de `mensagem()` quando a falha é de rede: aí não se sabe se a base chegou a registar. */
 const SEM_LIGACAO = mensagem(null);
@@ -92,6 +93,8 @@ function ContaDaPessoa({ eu, pessoa }: { eu: Eu; pessoa: string }) {
 
   if (!conta) {
     if (!erroDeCarga) return <Carregar />;
+    // Sem internet, a recepção recebe da cópia do dia e a Factura-Recibo sai neste aparelho (lib/contingencia.ts).
+    if (erroDeCarga === SEM_LIGACAO && (eu.papel === "recepcao" || eu.papel === "gerente")) return <ContaSemInternet eu={eu} pessoa={pessoa} />;
     return (
       <div className="mx-auto max-w-md space-y-3">
         <ErroDeCarga erro={erroDeCarga} onTentar={() => void recarregar()} />

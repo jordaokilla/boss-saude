@@ -34,7 +34,7 @@ export function FaixaSemRede() {
               <span className="font-semibold">Sem internet</span>
               {pendentes.length > 0 && <span className="pill ml-auto bg-surface text-ink">{pendentes.length} por enviar</span>}
             </p>
-            <p className="mt-0.5 opacity-90">Pode consultar a agenda e a fila de hoje e fazer a triagem e as notas de quem já estava na fila. Fica tudo cifrado neste aparelho e segue quando a ligação voltar. Marcar, receber, chamar e concluir esperam pela ligação.</p>
+            <p className="mt-0.5 opacity-90">Pode consultar a agenda e a fila de hoje, fazer a triagem e as notas de quem já estava na fila e, na caixa, receber com a Factura-Recibo emitida neste aparelho. Fica tudo cifrado e segue quando a ligação voltar: não saia da conta antes disso. Marcar, chamar e concluir esperam pela ligação.</p>
           </div>
         </div>
       )}

@@ -141,3 +141,20 @@ export async function imprimirTalao(conta: string, largura: ReceiptWidth = 80): 
   if (imprimeNaMoldura()) imprimirNaMoldura(buildReceiptHtml(dados, largura));
   else await partilhar(await ficheiroDoTalao(dados, largura));
 }
+
+/** Imprime um talão a partir dos dados já prontos (a Factura-Recibo emitida sem internet, lib/contingencia.ts). */
+export async function imprimirDadosDoTalao(dados: ReceiptData, largura: ReceiptWidth = 80): Promise<void> {
+  if (imprimeNaMoldura()) imprimirNaMoldura(buildReceiptHtml(dados, largura));
+  else await partilhar(await ficheiroDoTalao(dados, largura));
+}
+
+/** O QR da AGT para um talão montado no aparelho (sem internet o código só se gera aqui). */
+export async function comQr(dados: ReceiptData): Promise<ReceiptData> {
+  try {
+    const QRCode = await import("qrcode");
+    dados.qrDataUrl = await QRCode.toDataURL(agtQrSegments(receiptQrContent(dados)), AGT_QR_OPTIONS);
+  } catch (e) {
+    console.error("QR do talão", e);
+  }
+  return dados;
+}
