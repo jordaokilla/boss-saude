@@ -27,7 +27,7 @@ export function SemCobranca({ linha, onFeito, onCancelar }: { linha: LinhaConta;
       }}
     >
       <p className="text-[15px] text-muted">
-        <strong className="text-ink">{linha.servico}</strong> das {linha.hora}, {kz(linha.preco)}, sai da conta sem se cobrar. Fica registado quem dispensou e porquê, e não se desfaz neste ecrã.
+        <strong className="text-ink">{linha.servico}</strong> das {linha.hora}, {kz(linha.preco)}, sai da conta sem se cobrar. Fica registado quem dispensou e porquê, aparece no fecho do dia para conferir e não se desfaz neste ecrã.
       </p>
       <div>
         <label className="field-label" htmlFor="sc-motivo">Motivo</label>
