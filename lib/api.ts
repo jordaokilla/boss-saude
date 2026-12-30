@@ -4,7 +4,7 @@ import { supabase, supabasePublico } from "./supabase";
 import { marcarLigado, marcarSemRede } from "./sem-rede/ligacao";
 import type {
   Acesso, Agenda, AvaliacaoDados, Avaliacao, AvisoReceita, AvisosAvaliacao, Atendimento, Cliente, Consentimento, Conta, ContaCalculada, ContaDoDia, ContextoAtendimento,
-  Documento, DocumentoImpressao, DocumentoPublico, DocumentoResumo, Eu, FechoDoDia, Ficha, Fila, Forma, Funcao, HorasLivres, Marcacao,
+  Documento, DocumentoImpressao, DocumentoPublico, DocumentoResumo, Eu, FechoDoDia, ParaConferir, Ficha, Fila, Forma, Funcao, HorasLivres, Marcacao,
   Lembrete, Lembretes, Medicamento, MembroEquipa, NotasDados, NotasIA, Pacote, Pagamento, Papel, Pessoa, PessoaDados, PessoaResumo, PorReceber, ProdutoBoss, Profissional,
   Recibo, ResumoIA, Sala, Seguradora, Seguro, SeguroPorCobrar, Servico, TipoCasa, TipoDocumento, Triagem, TriagemDados, VezPublica,
 } from "./tipos";
@@ -202,6 +202,8 @@ export const api = {
   porReceber: () => rpc<PorReceber[]>("por_receber"),
   contasDoDia: (dia?: string) => rpc<ContaDoDia[]>("contas_do_dia", { p_dia: dia ?? null }),
   fechoDoDia: (dia?: string) => rpc<FechoDoDia>("fecho_do_dia", { p_dia: dia ?? null }),
+  /** O gerente marca um registo de «Para conferir» como visto (devolve a lista desse dia). */
+  conferido: (id: string) => rpc<ParaConferir[]>("conferido", { p_id: id }),
   segurosPorCobrar: () => rpc<SeguroPorCobrar[]>("seguros_por_cobrar"),
 };
 

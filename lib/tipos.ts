@@ -467,6 +467,23 @@ export interface FechoDoDia {
   por_pagar: { quantas: number; valor: number };
   sessoes_por_fazer: number;
   por_profissional: { user_id: string; nome: string; atendidas: number; valor: number }[];
+  /** O que o gerente tem de conferir neste dia (sem cobrança, seguro acima do habitual, cancelados depois de chegar, avisos sem internet). */
+  para_conferir?: ParaConferir[];
+  sem_cobranca_lista?: { marcacao_id: string; pessoa: string; servico: string; valor: number; motivo: string; por: string | null }[];
+  canceladas_depois_de_chegar?: { marcacao_id: string; pessoa: string; servico: string; motivo: string | null; hora: string | null }[];
+  por_pagar_lista?: { marcacao_id: string; pessoa: string; servico: string; profissional: string | null; valor: number }[];
+}
+
+/** Um registo para o gerente conferir: fica guardado, com quem fez e quem conferiu. */
+export interface ParaConferir {
+  id: string;
+  tipo: string;
+  mensagem: string;
+  valor: number | null;
+  hora: string;
+  por: string | null;
+  visto: boolean;
+  visto_por: string | null;
 }
 
 /** O que `pagar` vai cobrar, calculado pela base (a mesma conta, sem gravar nada). */

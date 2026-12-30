@@ -1,11 +1,11 @@
 "use client";
 import { useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { api } from "@/lib/api";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { api, mensagem } from "@/lib/api";
 import { useDados } from "@/lib/aoVivo";
 import { FORMA, diaLongo, hoje, kz, somarDias } from "@/lib/formato";
-import type { Eu, FechoDoDia, Forma, SeguroPorCobrar } from "@/lib/tipos";
-import { Carregar, ErroDeCarga } from "@/components/Moldura";
+import type { Eu, FechoDoDia, Forma, ParaConferir, SeguroPorCobrar } from "@/lib/tipos";
+import { Carregar, Erro, ErroDeCarga } from "@/components/Moldura";
 
 /** «2026-11» → «Novembro de 2026». */
 function mesLongo(mes: string): string {
@@ -96,10 +96,98 @@ function Numeros({ f, comSeguros, comPacotes }: { f: FechoDoDia; comSeguros: boo
               {pacotes && <Linha rotulo="Sessões de pacote feitas" valor={String(f.sessoes_de_pacote)} />}
               <Linha rotulo="Sem cobrança" valor={String(f.sem_cobranca)} />
             </dl>
+            {(f.sem_cobranca_lista ?? []).length > 0 && (
+              <ul className="divide-y divide-divider border-t border-divider">
+                {(f.sem_cobranca_lista ?? []).map((s) => (
+                  <li key={s.marcacao_id} className="flex items-start justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="text-[15px] font-medium break-words">{s.pessoa} · {s.servico}</p>
+                      <p className="text-sm text-muted break-words">{s.motivo}{s.por ? ` · ${s.por}` : ""}</p>
+                    </div>
+                    <span className="shrink-0 text-[15px] font-semibold whitespace-nowrap">{kz(s.valor)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
+
+          {(f.por_pagar_lista ?? []).length > 0 && (
+            <section className="card px-4 pt-4 pb-1" aria-labelledby="fd-por-pagar">
+              <h3 id="fd-por-pagar" className="text-[15px] font-bold">Atendidos por pagar</h3>
+              <p className="mt-1 text-xs text-muted">Concluídos neste dia e ainda sem factura. Confirme com a recepção.</p>
+              <ul className="mt-1 divide-y divide-divider">
+                {(f.por_pagar_lista ?? []).map((s) => (
+                  <li key={s.marcacao_id} className="flex items-start justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="text-[15px] font-medium break-words">{s.pessoa}</p>
+                      <p className="text-sm text-muted break-words">{s.servico}{s.profissional ? ` · ${s.profissional}` : ""}</p>
+                    </div>
+                    <span className="shrink-0 text-[15px] font-semibold whitespace-nowrap">{kz(s.valor)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
       </div>
     </>
+  );
+}
+
+/**
+ * O que o gerente tem de conferir neste dia: serviços sem cobrança, seguro acima do habitual, cancelados depois de a
+ * pessoa chegar e avisos das facturas feitas sem internet. «Conferido» não apaga nada: fica quem conferiu.
+ */
+function ParaConferirCartao({ itens, onMudou }: { itens: ParaConferir[]; onMudou: () => Promise<void> | void }) {
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const porVer = itens.filter((c) => !c.visto).length;
+  return (
+    <section className="card px-4 pt-4 pb-1" aria-labelledby="fd-conferir">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 id="fd-conferir" className="text-[15px] font-bold">Para conferir</h3>
+        {itens.length > 0 && <span className="pill">{porVer > 0 ? (porVer === 1 ? "1 por ver" : `${porVer} por ver`) : "Tudo visto"}</span>}
+      </div>
+      {itens.length === 0 ? (
+        <p className="py-3 text-sm text-muted">Nada para conferir neste dia.</p>
+      ) : (
+        <ul className="mt-1 divide-y divide-divider">
+          {itens.map((c) => (
+            <li key={c.id} className="py-3">
+              <p className={`text-[15px] break-words ${c.visto ? "text-muted" : ""}`}>{c.mensagem}</p>
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <p className="text-sm text-muted">
+                  {c.hora}{c.por ? ` · ${c.por}` : ""}{c.valor !== null ? ` · ${kz(c.valor)}` : ""}
+                  {c.visto ? ` · Conferido${c.visto_por ? ` por ${c.visto_por}` : ""}` : ""}
+                </p>
+                {!c.visto && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost min-h-11 px-3 text-sm"
+                    disabled={ocupado !== null}
+                    onClick={async () => {
+                      setOcupado(c.id);
+                      setErro(null);
+                      try {
+                        await api.conferido(c.id);
+                        await onMudou();
+                      } catch (err) {
+                        setErro(mensagem(err));
+                      } finally {
+                        setOcupado(null);
+                      }
+                    }}
+                  >
+                    <Check size={16} aria-hidden /> {ocupado === c.id ? "A guardar…" : "Conferido"}
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Erro>{erro}</Erro>
+    </section>
   );
 }
 
@@ -154,6 +242,7 @@ export function Fecho({ eu, pulso }: { eu: Eu; pulso: number }) {
       </div>
       <h2 className="font-display text-lg font-bold">{dia === hojeDia ? "Hoje · " : ""}{diaLongo(dia)}</h2>
 
+      {fecho?.para_conferir && <ParaConferirCartao itens={fecho.para_conferir} onMudou={recarregar} />}
       {fecho ? <Numeros f={fecho} comSeguros={comSeguros} comPacotes={eu.casa?.funcoes.pacotes ?? false} /> : erro ? <ErroDeCarga erro={erro} onTentar={() => void recarregar()} /> : <Carregar />}
       {comSeguros && <PorCobrarAsSeguradoras pulso={pulso} />}
     </div>

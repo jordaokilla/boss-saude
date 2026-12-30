@@ -221,9 +221,11 @@ function ContaDaPessoa({ eu, pessoa }: { eu: Eu; pessoa: string }) {
                     </label>
                     <div className="flex flex-wrap items-center gap-x-3 pl-9">
                       {l.estado !== "concluida" && <span className="pill">{ESTADO[l.estado]}</span>}
-                      <button type="button" className="inline-flex min-h-11 items-center text-sm font-semibold text-muted underline underline-offset-4 hover:text-ink disabled:opacity-50" disabled={ocupado} onClick={() => setADispensar(l)}>
-                        Sem cobrança
-                      </button>
+                      {eu.papel === "gerente" && (
+                        <button type="button" className="inline-flex min-h-11 items-center text-sm font-semibold text-muted underline underline-offset-4 hover:text-ink disabled:opacity-50" disabled={ocupado} onClick={() => setADispensar(l)}>
+                          Sem cobrança
+                        </button>
+                      )}
                     </div>
                   </li>
                 ))}

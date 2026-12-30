@@ -145,6 +145,7 @@ export function Detalhe({ eu, m, agora, recarregar, onMudou, onFechar, onMarcarR
   }
 
   if (vista === "cancelar") {
+    const jaChegou = m.estado === "chegou" || m.estado === "espera";
     return (
       <form
         className="space-y-4"
@@ -160,7 +161,7 @@ export function Detalhe({ eu, m, agora, recarregar, onMudou, onFechar, onMarcarR
         <div>
           <label className="field-label" htmlFor={`${id}-motivo`}>Motivo do cancelamento</label>
           <input id={`${id}-motivo`} className="field" placeholder="A pessoa desistiu, vai viajar, engano…" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={200} autoComplete="off" />
-          <p className="hint">Fica registado na marcação.</p>
+          <p className="hint">{jaChegou ? "A pessoa já chegou: o motivo é obrigatório e o cancelamento fica para o gerente conferir no fecho do dia." : "Fica registado na marcação."}</p>
         </div>
         <Erro>{erro}</Erro>
         <div className="grid grid-cols-[auto_1fr] gap-2">
@@ -175,7 +176,7 @@ export function Detalhe({ eu, m, agora, recarregar, onMudou, onFechar, onMarcarR
           >
             Voltar
           </button>
-          <button type="submit" className="btn btn-danger" disabled={ocupado}>{ocupado ? "A cancelar…" : "Cancelar a marcação"}</button>
+          <button type="submit" className="btn btn-danger" disabled={ocupado || (jaChegou && motivo.trim().length < 3)}>{ocupado ? "A cancelar…" : "Cancelar a marcação"}</button>
         </div>
       </form>
     );
